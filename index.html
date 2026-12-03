@@ -3,6 +3,7 @@
 <head>
 <title>広告進捗ダッシュボード</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <meta charset="utf-8">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -250,6 +251,14 @@
 <div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
 <div id="admMenu" class="adm-menu" style="display:none"></div>
 <div id="toast"></div>
+<div id="loginBg" style="display:none;position:fixed;inset:0;background:var(--bg);z-index:100;align-items:center;justify-content:center">
+  <div style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:32px 36px;max-width:380px;width:calc(100% - 32px);text-align:center">
+    <h1 style="font-size:18px;margin:0 0 8px">広告進捗ダッシュボード</h1>
+    <p class="meta" style="margin:0 0 20px">@exkey.jp のGoogleアカウントでログインしてください</p>
+    <div id="gBtn" style="display:flex;justify-content:center;min-height:44px"></div>
+    <p id="loginMsg" style="color:var(--bad);margin:16px 0 0;font-size:12px"></p>
+  </div>
+</div>
 
 <script>
 const S = { dash: null, settings: null, sort: { key: '並び順', dir: 1 }, chart: null };
@@ -258,27 +267,48 @@ const num = (v, d = 0) => (v === '' || v === null || v === undefined || isNaN(v)
 const pct = v => (v === '' || v === null || isNaN(v)) ? '-' : Math.round(v * 100) + '%';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = id => document.getElementById(id);
-// GitHub Pages版：Apps Script に「メール＋個人コード」を付けて問い合わせる（このブラウザに記憶）
+// GitHub Pages版：Googleでログインして、IDトークンを付けて Apps Script に問い合わせる
 const API_URL = 'https://script.google.com/macros/s/AKfycbxgwTidfNskmbUwZYd9WG9P1a54OLgN57WtrFBvurD-EXeNZFFloV6r0yeaLy3riyHn/exec';
-function loginInfo(force) {
-  let e = '', c = '';
-  try { e = localStorage.getItem('ap_email') || ''; c = localStorage.getItem('ap_code') || ''; } catch (x) {}
-  if (!e || !c || force) {
-    e = (prompt((force ? 'メールアドレスまたは個人コードが違います。\n' : '') + 'メールアドレス（@exkey.jp）を入力してください', e) || '').trim().toLowerCase();
-    c = (prompt('個人コードを入力してください') || '').trim();
-    try { localStorage.setItem('ap_email', e); localStorage.setItem('ap_code', c); localStorage.setItem('viewAs', e); } catch (x) {}
-  }
-  return { email: e, code: c };
+const CLIENT_ID = '201682226624-grhoqr3674c4ivmhra4tr1pdbh09p0uh.apps.googleusercontent.com';
+const LS = { get: k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }, set: (k, v) => { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+const jwtBody = t => { try { return JSON.parse(decodeURIComponent(escape(atob(t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))))); } catch (e) { return {}; } };
+const tokenOk = () => { const t = LS.get('ap_idtoken'); return t && (jwtBody(t).exp || 0) * 1000 > Date.now() + 60000 ? t : ''; };
+let started = false;
+const waiters = []; // ログインし直し待ちの問い合わせ
+function showLogin(msg) {
+  $('loginBg').style.display = 'flex';
+  $('loginMsg').textContent = msg || '';
+  const draw = () => {
+    if (!window.google || !google.accounts) return setTimeout(draw, 200);
+    google.accounts.id.initialize({ client_id: CLIENT_ID, callback: onCredential, auto_select: true });
+    google.accounts.id.renderButton($('gBtn'), { theme: 'outline', size: 'large', text: 'signin_with', locale: 'ja' });
+    google.accounts.id.prompt();
+  };
+  draw();
+}
+function onCredential(res) {
+  const b = jwtBody(res.credential);
+  if (!/@exkey\.jp$/i.test(b.email || '')) return showLogin((b.email || '') + ' では使えません。@exkey.jp のアカウントを選んでください');
+  LS.set('ap_idtoken', res.credential);
+  if (LS.get('viewAs') !== b.email.toLowerCase()) { LS.set('viewAs', b.email.toLowerCase()); LS.set('hiddenCols', ''); }
+  $('loginBg').style.display = 'none';
+  if (!started) { started = true; loadDash(); } else { const w = waiters.splice(0); w.forEach(f => f()); }
+}
+function startLogin() {
+  if (tokenOk()) { started = true; loadDash(); } else showLogin();
 }
 async function api(fn, ...args) {
-  for (let i = 0; i < 3; i++) {
-    const body = JSON.stringify(Object.assign(loginInfo(i > 0), { fn, args }));
-    const r = await fetch(API_URL, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
-    const j = await r.json();
-    if (j.ok) return j.data;
-    if (!j.auth || /時間をおいて/.test(j.error || '')) throw new Error(j.error || 'エラー');
+  let t = tokenOk();
+  if (!t) {
+    // ログインの有効期限（約1時間）が切れたら、ログインし直してから続ける
+    await new Promise(ok => { waiters.push(ok); if (waiters.length === 1) showLogin('ログインの有効期限が切れました。もう一度ログインしてください'); });
+    t = tokenOk();
   }
-  throw new Error('メールアドレスまたは個人コードが違います');
+  const r = await fetch(API_URL, { method: 'POST', body: JSON.stringify({ idToken: t, fn, args }), headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+  const j = await r.json();
+  if (j.ok) return j.data;
+  if (j.auth) { LS.set('ap_idtoken', ''); showLogin(j.error); }
+  throw new Error(j.error || 'エラー');
 }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3500); }
 function fail(e) { toast('エラー: ' + (e.message || e)); }
@@ -1339,7 +1369,7 @@ function showModal(html) { $('modal').innerHTML = html; $('modalBg').classList.a
 function closeModal() { $('modalBg').classList.remove('on'); if (S.chart) { S.chart.destroy(); S.chart = null; } }
 $('modalBg').onclick = e => { if (e.target === $('modalBg')) closeModal(); };
 
-loadDash();
+startLogin();
 </script>
 </body>
 </html>
