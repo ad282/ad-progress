@@ -596,8 +596,8 @@ function renderDash() {
         const raw = r['媒体日予算(Fee抜き)'], fee = r['媒体日予算(Fee込み)'], a = r['日額利用目安(Fee込み)'];
         if (raw === '' || raw === undefined) return '<td class="num"><span class="meta" title="配信中キャンペーンの日予算が取れない（Yahoo等）か、配信中のキャンペーンがありません">-</span></td>';
         const over = a !== '' && a !== undefined && Number(fee) > Number(a);
-        // 複数媒体に出稿している案件は各媒体の合算。Yahoo（ATOM取込）は日予算が取れないので含まれない
-        const noY = /Yahoo/.test(r['媒体'] || '');
+        // 複数媒体に出稿している案件は各媒体の合算（Google・Meta・Yahoo）
+        const noY = false; // 12/3〜 Yahooの日予算もAPIで取得して合算している
         return `<td class="num" title="媒体で設定中の日予算の合計（${esc(r['媒体'] || '')}の合算・Fee抜き）。Fee込み換算 ${yen(fee)}${noY ? '。Yahoo分は含まない' : ''}${over ? '：日額利用目安を上回っています' : ''}"><span class="${over ? 'ng' : ''}">${yen(raw)}</span>${noY ? '<span class="meta"> (Yahoo除く)</span>' : ''}</td>`;
       },
       cv: () => `<td class="num">${r['CV取得元'] === 'スプレッドシート' ? '<span class="meta" title="実際の問い合わせ数（スプレッドシートから取得・月単位）">実</span> ' : ''}${r['CV取得元'] === 'スプレッドシート' && r['CV'] === '' ? '<span class="meta" title="実CVは月の合計のみのため、この期間では表示できません（月全体・今月で表示）">月のみ</span>' : num(r['CV'], 2)}</td>`,
