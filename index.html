@@ -1,0 +1,1345 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<title>広告進捗ダッシュボード</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #fff; --line: #e3e6eb; --text: #1d2330; --muted: #6b7280;
+    --brand: #2457d6; --brand-weak: #e8eefc; --good: #138a4c; --good-weak: #e3f5ea;
+    --warn: #b26a00; --warn-weak: #fff3dc; --bad: #c62828; --bad-weak: #fde8e8;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); font-size: 13px; }
+  header { background: var(--panel); border-bottom: 1px solid var(--line); padding: 12px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; position: sticky; top: 0; z-index: 5; }
+  header h1 { font-size: 16px; margin: 0; }
+  nav { display: flex; gap: 4px; }
+  nav button { border: none; background: none; padding: 8px 12px; border-radius: 6px; cursor: pointer; font: inherit; color: var(--muted); }
+  nav button.on { background: var(--brand-weak); color: var(--brand); font-weight: 700; }
+  .spacer { flex: 1; }
+  .meta { color: var(--muted); font-size: 12px; }
+  main { padding: 16px 20px 40px; max-width: 1500px; margin: 0 auto; }
+  select, input, textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+  .btn { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--line); background: #fff; cursor: pointer; }
+  .btn.primary { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .btn.small { padding: 3px 9px; font-size: 12px; }
+  .btn:disabled { opacity: .5; cursor: wait; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .tile { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  .tile .k { color: var(--muted); font-size: 12px; }
+  .tile .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .tile.alert .v { color: var(--bad); }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  th { background: #fafbfc; font-weight: 500; color: var(--muted); position: sticky; top: 0; cursor: pointer; user-select: none; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr:hover { background: #f8faff; }
+  tr.click { cursor: pointer; }
+  tr.achieved td { background: #e7f6ec; }
+  #tbl { min-width: 1700px; }
+  #tbl .stk1, #tbl .stk2 { position: sticky; z-index: 1; background: var(--panel); }
+  #tbl .stk1 { left: 0; width: 78px; min-width: 78px; }
+  #tbl .stk2 { left: 78px; box-shadow: 1px 0 0 var(--line); }
+  #tbl th.stk1, #tbl th.stk2 { z-index: 3; background: #fafbfc; }
+  #tbl tbody tr:hover td.stk1, #tbl tbody tr:hover td.stk2 { background: #f8faff; }
+  #tbl tr.achieved td.stk1, #tbl tr.achieved td.stk2 { background: #e7f6ec; }
+  #tbl tr.achieved:hover td.stk1, #tbl tr.achieved:hover td.stk2 { background: #d6efdf; }
+  .grp-stick { position: sticky; left: 10px; }
+  .filters { position: relative; }
+  .colmenu { position: absolute; z-index: 20; top: 40px; left: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(15,23,42,.12); padding: 10px 14px; display: grid; grid-template-columns: repeat(2, minmax(150px, auto)); gap: 4px 18px; }
+  .colmenu .cm-h { grid-column: 1 / -1; font-weight: 700; color: var(--muted); font-size: 11px; margin-top: 4px; }
+  .colmenu label { white-space: nowrap; }
+  .um-banner { background: var(--bad-weak); border: 1px solid #f3b4b4; border-left: 5px solid var(--bad); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; }
+  .um-banner h3 { margin: 0 0 6px; font-size: 14px; color: var(--bad); }
+  .um-banner ul { margin: 0; padding-left: 18px; line-height: 1.8; }
+  .um-banner .btn { margin-top: 8px; }
+  .tblwrap { max-height: calc(100vh - 150px); }
+  #tbl thead th { position: sticky; top: 0; z-index: 2; }
+  #tbl thead tr.h1 th { height: 30px; text-align: center; font-weight: 700; }
+  #tbl thead tr.h2 th { top: 30px; }
+  #tbl thead th.stk1, #tbl thead th.stk2 { z-index: 4; vertical-align: bottom; text-align: left; }
+  #tbl th.grp-on { background: var(--brand-weak); color: var(--brand); }
+  #tbl th.grp-off { background: #fff3dc; color: #8a5300; }
+  #tbl th.offh { background: #fff8e8; }
+  #tbl th.grp-offp { background: #f3eee3; color: #6b5a3a; }
+  #tbl a.adm { color: var(--brand); text-decoration: none; border-bottom: 1px dotted currentColor; }
+  #tbl a.adm:hover { border-bottom-style: solid; }
+  .adm-menu { position: absolute; z-index: 30; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 24px rgba(15,23,42,.12); padding: 6px 0; min-width: 220px; }
+  .adm-menu a { display: block; padding: 6px 14px; color: var(--text); text-decoration: none; font-size: 12px; white-space: nowrap; }
+  .adm-menu a:hover { background: #eef3ff; }
+  #tbl td.off.offp:not(.offdone) { background: #fcfbf8; }
+  #tbl td.off.offna, #tbl tr.achieved td.off.offna, #tbl td.off.offna:hover { background: #4b515b; color: #aab1bc; text-align: center; font-size: 11px; cursor: default; }
+  #tbl td.off, #tbl tr.achieved td.off { background: #fff; }
+  #tbl td.off.offdone, #tbl tr.achieved td.off.offdone { background: #e7f6ec; }
+  #tbl .off-start { border-left: 2px solid var(--line); }
+  #tbl td.off { cursor: pointer; vertical-align: top; }
+  #tbl td.off:hover { background: #eef3ff; }
+  .ol { line-height: 1.7; }
+  .offrow { display: grid; grid-template-columns: 1.4fr .7fr 1.3fr .9fr .9fr 1.6fr 28px; gap: 6px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .offrow input, .offrow select { width: 100%; }
+  .offrow .sub { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 2.6fr 1fr; gap: 6px; }
+  .offrow .sub2 { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr 1fr 2fr; gap: 10px; }
+  .offrow .sub2 label { display: flex; flex-direction: column; gap: 3px; }
+  .offhead { display: grid; grid-template-columns: 1.4fr .7fr 1.3fr .9fr .9fr 1.6fr 28px; gap: 6px; color: var(--muted); font-size: 11px; }
+  tr.achieved:hover td { background: #d6efdf; }
+  .grip { display: inline-block; width: 14px; margin-right: 6px; color: #b3bac5; cursor: grab; user-select: none; letter-spacing: -2px; vertical-align: middle; }
+  tr[draggable="true"]:hover .grip { color: var(--text); }
+  tr.dragging td { opacity: .35; }
+  tr.drop-before td { box-shadow: inset 0 3px 0 var(--brand); }
+  tr.drop-after td { box-shadow: inset 0 -3px 0 var(--brand); }
+  .badge { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11px; margin-right: 4px; }
+  .b-good { background: var(--good-weak); color: var(--good); }
+  .b-warn { background: var(--warn-weak); color: var(--warn); }
+  .b-bad { background: var(--bad-weak); color: var(--bad); }
+  .b-mute { background: #eef0f3; color: var(--muted); }
+  .bar { position: relative; width: 110px; height: 8px; background: #edf0f4; border-radius: 4px; display: inline-block; vertical-align: middle; margin-right: 6px; }
+  .bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--brand); }
+  .bar.over i { background: var(--bad); }
+  .bar.under i { background: var(--warn); }
+  .rank { font-weight: 700; color: var(--brand); }
+  .ok { color: var(--good); font-weight: 700; } .ng { color: var(--bad); font-weight: 700; }
+  .alerts li { padding: 10px 14px; border-bottom: 1px solid var(--line); list-style: none; display: flex; gap: 10px; }
+  .alerts ul { margin: 0; padding: 0; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(15,23,42,.35); display: none; align-items: flex-start; justify-content: center; z-index: 10; overflow: auto; padding: 40px 12px; }
+  .modal-bg.on { display: flex; }
+  .modal { background: #fff; border-radius: 12px; width: min(980px, 100%); padding: 20px 22px; }
+  .modal h2 { margin: 0 0 12px; font-size: 17px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .form { display: grid; grid-template-columns: 150px 1fr; gap: 8px 12px; align-items: center; }
+  .form label { color: var(--muted); }
+  .form .hint { grid-column: 2; color: var(--muted); font-size: 11px; margin-top: -4px; }
+  .cvlist { max-height: 180px; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  .cvlist label { display: block; color: var(--text); padding: 2px 0; }
+  h3 { font-size: 14px; margin: 18px 0 8px; }
+  .chips { display: inline-flex; gap: 4px; }
+  .chip { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 5px 12px; cursor: pointer; }
+  .chip span { color: var(--muted); font-size: 11px; margin-left: 2px; }
+  .chip.on { background: var(--text); color: #fff; border-color: var(--text); }
+  .chip.on span { color: #cbd2dc; }
+  .rank-pill { display: inline-block; min-width: 22px; text-align: center; padding: 1px 8px; border-radius: 6px; font-weight: 700; font-size: 12px; background: #eef0f3; color: var(--muted); }
+  .rank-pill.rank-A { background: #fde8e8; color: #b42318; }
+  .rank-pill.rank-B { background: #e8eefc; color: #2457d6; }
+  .rank-pill.rank-C { background: #e7f6ec; color: #138a4c; }
+  .rank-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .rank-card { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid #c9ced6; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+  .rank-card.rank-A { border-left-color: #d92d20; } .rank-card.rank-B { border-left-color: #2457d6; } .rank-card.rank-C { border-left-color: #138a4c; }
+  .rank-card.on { box-shadow: 0 0 0 2px var(--brand); }
+  .rc-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .rc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .rc-grid .k { color: var(--muted); font-size: 11px; } .rc-grid .v { font-weight: 700; font-variant-numeric: tabular-nums; }
+  tr.grp-row td { background: #f3f5f8; font-size: 12px; color: var(--muted); border-top: 2px solid var(--line); }
+  tr.grp-row b { color: var(--text); }
+  .rank-sel { font-weight: 700; padding: 3px 6px; }
+  .rank-sel.rank-A { color: #b42318; } .rank-sel.rank-B { color: #2457d6; } .rank-sel.rank-C { color: #138a4c; }
+  .b-new { background: #efe7fd; color: #6b3fd4; }
+  tr.todo-row td { background: #fffaf3; }
+  tr.exp-row td { background: #fafbfc; padding: 6px 16px 12px 40px; }
+  table.sub { width: 100%; background: #fff; border: 1px solid var(--line); border-radius: 8px; }
+  table.sub th, table.sub td { padding: 5px 8px; font-size: 12px; }
+  label.inline { display: inline-flex; gap: 4px; align-items: center; color: var(--text); margin-right: 12px; }
+  .picker-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; }
+  .cvlist { max-height: 240px; }
+  .cvlist .grp { font-size: 11px; color: var(--muted); font-weight: 700; margin: 6px 0 2px; border-bottom: 1px solid var(--line); }
+  .rate { display: inline-flex; gap: 6px; align-items: center; justify-content: flex-end; }
+  .rate input[type=number] { width: 72px; text-align: right; }
+  .rate select.fee-mode { padding: 4px 4px; font-size: 12px; }
+  .wcal-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+  .wmons { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 6px; }
+  .wmon-h { font-weight: 700; margin-bottom: 4px; color: var(--text); }
+  .wgrid { display: grid; grid-template-columns: repeat(7, 34px); gap: 3px; }
+  .wgrid .wh { text-align: center; font-size: 11px; color: var(--muted); }
+  .wgrid .wh.sun { color: var(--bad); } .wgrid .wh.sat { color: var(--brand); }
+  .wd { font: inherit; font-size: 12px; height: 30px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; position: relative; padding: 0; }
+  .wd.on { background: var(--brand-weak); color: var(--brand); font-weight: 700; }
+  .wd.off { background: #eef0f3; color: var(--muted); text-decoration: line-through; }
+  .wd.out { background: #fff; color: #c3c8d0; border-color: var(--line); }
+  .wd.past { opacity: .6; }
+  .wd.today { border-color: var(--text); }
+  .wd.pick { outline: 2px solid var(--warn); }
+  .wd.ex::after { content: ''; position: absolute; top: 3px; right: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--warn); }
+  .wlegend { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  .wlegend .wd { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; cursor: default; font-size: 10px; }
+  .row-actions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 16px; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #1d2330; color: #fff; padding: 10px 18px; border-radius: 8px; display: none; z-index: 20; }
+  @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } .form { grid-template-columns: 1fr; } .form .hint { grid-column: 1; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>広告進捗ダッシュボード</h1>
+  <nav>
+    <button data-view="dash" class="on">進捗</button>
+    <button data-view="delivery">出稿状況 <span id="deliveryCount" class="badge b-bad" style="display:none"></span></button>
+    <button data-view="alerts">アラート <span id="alertCount" class="badge b-bad" style="display:none"></span></button>
+    <button data-view="settings">設定</button>
+  </nav>
+  <div class="spacer"></div>
+  <span class="meta" id="lastRun"></span>
+  <button class="btn" id="runNow">今すぐ更新</button>
+</header>
+<main>
+  <!-- 進捗 -->
+  <section id="v-dash">
+    <div class="filters">
+      <select id="ym"></select>
+      <span class="meta" id="ymNote"></span>
+      <select id="fPeriod" title="期間">
+        <option value="">月全体</option><option value="yesterday">昨日</option><option value="7">過去7日</option>
+        <option value="30">過去30日</option><option value="thisMonth">今月（今日まで）</option><option value="lastMonth">先月</option><option value="custom">期間を指定…</option>
+      </select>
+      <span id="customRange" style="display:none"><input type="date" id="fFrom"> 〜 <input type="date" id="fTo"> <button class="btn small" id="applyRange">表示</button></span>
+      <span class="chips"><button class="chip" id="colBtn">列の表示 ▾</button></span>
+      <div id="colMenu" class="colmenu" style="display:none"></div>
+      <select id="fOwner"><option value="">担当：全員</option></select>
+      <div class="chips" id="rankChips"></div>
+      <input id="fText" placeholder="案件名で絞り込み">
+      <label><input type="checkbox" id="fActive"> 配信中のみ</label>
+      <label><input type="checkbox" id="fIssue"> 要確認のみ</label>
+      <label><input type="checkbox" id="fGroup" checked> ランク別にまとめる</label>
+      <button class="chip" id="resetOrder" style="display:none">並び順に戻す</button>
+    </div>
+    <div id="unmappedBanner"></div>
+    <div class="tiles" id="tiles"></div>
+    <div class="rank-cards" id="rankCards"></div>
+    <div class="card tblwrap"><table id="tbl"></table></div>
+  </section>
+
+  <!-- 出稿状況 -->
+  <section id="v-delivery" style="display:none">
+    <p class="meta" style="margin:0 0 10px">媒体の全アカウントの配信状況と、案件進捗・ATOM・案件目標シートへの登録状況を突き合わせています。新しく始まった案件の登録漏れはここで見つかります。</p>
+    <div class="tiles" id="dTiles"></div>
+    <div class="filters">
+      <div class="chips" id="dStatus"></div>
+      <select id="dMedia"><option value="">媒体：すべて</option></select>
+      <input id="dText" placeholder="アカウント名・案件名で絞り込み">
+      <label><input type="checkbox" id="dTodo"> 要対応のみ</label>
+    </div>
+    <div class="card"><table id="dTbl"></table></div>
+  </section>
+
+  <!-- アラート -->
+  <section id="v-alerts" style="display:none">
+    <div class="card alerts"><ul id="alertList"></ul></div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="v-settings" style="display:none">
+    <div class="filters">
+      <button class="btn primary" id="addCase">＋ 案件を追加</button>
+      <button class="btn" id="estimateFee">ATOMから手数料率を推定</button>
+      <button class="btn" id="reagg">設定を反映して集計し直す</button>
+    </div>
+    <h3>Yahoo!広告 API連携</h3>
+    <div class="card" id="yahooBox" style="padding:12px 16px"></div>
+    <h3>未紐付きの消化（配信されているのにどの案件にも入っていない）</h3>
+    <div class="card"><table id="tUnmapped"></table></div>
+    <h3>案件と紐付け</h3>
+    <div class="card"><table id="tCases"></table></div>
+    <h3>媒体アカウント一覧</h3>
+    <div class="card"><table id="tAccounts"></table></div>
+  </section>
+</main>
+
+<div class="modal-bg" id="modalBg"><div class="modal" id="modal"></div></div>
+<div id="admMenu" class="adm-menu" style="display:none"></div>
+<div id="toast"></div>
+
+<script>
+const S = { dash: null, settings: null, sort: { key: '並び順', dir: 1 }, chart: null };
+const yen = v => (v === '' || v === null || v === undefined || isNaN(v)) ? '-' : '¥' + Math.round(v).toLocaleString('ja-JP');
+const num = (v, d = 0) => (v === '' || v === null || v === undefined || isNaN(v)) ? '-' : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: d });
+const pct = v => (v === '' || v === null || isNaN(v)) ? '-' : Math.round(v * 100) + '%';
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+// GitHub Pages版：Apps Script に「メール＋個人コード」を付けて問い合わせる（このブラウザに記憶）
+const API_URL = 'https://script.google.com/macros/s/AKfycbxgwTidfNskmbUwZYd9WG9P1a54OLgN57WtrFBvurD-EXeNZFFloV6r0yeaLy3riyHn/exec';
+function loginInfo(force) {
+  let e = '', c = '';
+  try { e = localStorage.getItem('ap_email') || ''; c = localStorage.getItem('ap_code') || ''; } catch (x) {}
+  if (!e || !c || force) {
+    e = (prompt((force ? 'メールアドレスまたは個人コードが違います。\n' : '') + 'メールアドレス（@exkey.jp）を入力してください', e) || '').trim().toLowerCase();
+    c = (prompt('個人コードを入力してください') || '').trim();
+    try { localStorage.setItem('ap_email', e); localStorage.setItem('ap_code', c); localStorage.setItem('viewAs', e); } catch (x) {}
+  }
+  return { email: e, code: c };
+}
+async function api(fn, ...args) {
+  for (let i = 0; i < 3; i++) {
+    const body = JSON.stringify(Object.assign(loginInfo(i > 0), { fn, args }));
+    const r = await fetch(API_URL, { method: 'POST', body, headers: { 'Content-Type': 'text/plain;charset=utf-8' } });
+    const j = await r.json();
+    if (j.ok) return j.data;
+    if (!j.auth || /時間をおいて/.test(j.error || '')) throw new Error(j.error || 'エラー');
+  }
+  throw new Error('メールアドレスまたは個人コードが違います');
+}
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3500); }
+function fail(e) { toast('エラー: ' + (e.message || e)); }
+
+// ---------- ナビ ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
+  ['dash', 'delivery', 'alerts', 'settings'].forEach(v => $('v-' + v).style.display = v === b.dataset.view ? '' : 'none');
+  if (b.dataset.view === 'settings' && !S.settings) loadSettings();
+  if (b.dataset.view === 'delivery' && !S.delivery) loadDelivery();
+});
+
+// ---------- 進捗 ----------
+async function loadDash(ym) {
+  try {
+    S.dash = await api('api_dashboard', ym || '');
+    if (!S.hidden) S.hidden = defaultHidden(isAdminView());
+    const d = S.dash;
+    const nowYm = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 7);
+    const ymLabel = y => y + (y === nowYm ? '（今月）' : y > nowYm ? '（来月）' : '');
+    $('ym').innerHTML = (d.yms.length ? d.yms : [d.ym]).map(y => `<option value="${y}" ${y === d.ym ? 'selected' : ''}>${ymLabel(y)}</option>`).join('');
+    $('ymNote').textContent = d.rows.some(r => r['未集計'])
+      ? Number(d.ym.slice(5, 7)) + '月はまだ集計前です（案件と予算のみ表示。' + Number(d.ym.slice(5, 7)) + '/1朝の自動更新から数字が入ります）' : '';
+    $('lastRun').textContent = d.lastRun ? '最終更新 ' + new Date(d.lastRun).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未実行';
+    const owners = [...new Set(d.rows.map(r => r['担当']).filter(Boolean))];
+    keepOptions('fOwner', '担当：全員', owners);
+    renderAlerts();
+    renderDash();
+    if (!viewAs() && !$('modalBg').classList.contains('on')) pickViewer();
+  } catch (e) { fail(e); }
+}
+function keepOptions(id, label, list) {
+  const cur = $(id).value;
+  $(id).innerHTML = `<option value="">${label}</option>` + list.map(o => `<option ${o === cur ? 'selected' : ''}>${esc(o)}</option>`).join('');
+}
+['fOwner', 'fText', 'fIssue', 'fGroup', 'fActive'].forEach(id => $(id).addEventListener('input', renderDash));
+const RANKS = ['A', 'B', 'C'];
+const rankOf = r => RANKS.includes(r['ランク']) ? r['ランク'] : '未設定';
+S.rank = '';
+$('ym').onchange = () => { S.range = null; $('fPeriod').value = ''; $('customRange').style.display = 'none'; loadDash($('ym').value); };
+
+/** 表示しない列（ブラウザごとに記憶）。未設定なら、管理者は全列・それ以外は主要列だけ（列の表示でいつでも追加できる） */
+const BASIC_HIDDEN = ['media', 'fc', 'allow', 'mbud', 'yday'];
+const defaultHidden = admin => (admin ? {} : Object.fromEntries(BASIC_HIDDEN.map(k => [k, 1])));
+/** どのアカウントで開くか（初回だけ選んでブラウザに記憶。列の初期表示だけに使う） */
+const viewAs = () => { try { return localStorage.getItem('viewAs') || ''; } catch (e) { return ''; } };
+const isAdminView = () => { const v = S.dash && S.dash.viewer, a = viewAs(); return v && a ? v.admins.indexOf(a) >= 0 : !!(S.dash && S.dash.isAdmin); };
+function pickViewer() {
+  const v = (S.dash && S.dash.viewer) || { accounts: [], admins: [], me: '' };
+  const cur = viewAs() || v.me;
+  const opt = (val, label) => `<label style="display:block;margin:8px 0;cursor:pointer"><input type="radio" name="viewAs" value="${esc(val)}" ${val === cur ? 'checked' : ''}> ${label}</label>`;
+  showModal('<h3>どのアカウントで開きますか？</h3><p style="color:#666;font-size:13px">最初の1回だけ選びます。表示する列の初期設定が変わります（あとから「列の表示」で変更できます）。</p>' +
+    v.accounts.map(a => opt(a, esc(a) + (v.admins.indexOf(a) >= 0 ? '（管理者：全列を表示）' : '（一般：主要列を表示）'))).join('') +
+    opt('other', 'その他（一般：主要列を表示）') +
+    '<div style="text-align:right;margin-top:14px"><button class="btn primary" id="viewAsOk">このアカウントで開く</button></div>');
+  if (!document.querySelector('input[name=viewAs]:checked')) document.querySelector('input[name=viewAs][value=other]').checked = true;
+  $('viewAsOk').onclick = () => {
+    const sel = document.querySelector('input[name=viewAs]:checked');
+    try { localStorage.setItem('viewAs', sel ? sel.value : 'other'); localStorage.removeItem('hiddenCols'); } catch (e) {}
+    S.hidden = defaultHidden(isAdminView()); closeModal(); renderColMenu(); renderDash();
+  };
+}
+S.hidden = (() => { try { const v = localStorage.getItem('hiddenCols'); return v ? JSON.parse(v) : null; } catch (e) { return null; } })();
+function renderColMenu() {
+  const cols = S.colDefs || [];
+  const grp = (g, label) => `<div class="cm-h">${label}</div>` + cols.filter(c => c.grp === g).map(c => `<label><input type="checkbox" data-col="${c.id}" ${S.hidden[c.id] ? '' : 'checked'}> ${esc(c.label.replace(/（.*?）/g, ''))}</label>`).join('');
+  $('colMenu').innerHTML = grp('on', 'オンライン') + grp('off', 'オフライン（当月）') + grp('offp', 'オフライン（前月）') + '<div class="cm-h"><a href="#" id="colAll">すべて表示</a>　<a href="#" id="colStd">標準に戻す</a>　<a href="#" id="colWho">アカウントを選び直す</a></div>';
+  $('colMenu').querySelectorAll('input[data-col]').forEach(cb => cb.onchange = () => {
+    if (cb.checked) delete S.hidden[cb.dataset.col]; else S.hidden[cb.dataset.col] = 1;
+    try { localStorage.setItem('hiddenCols', JSON.stringify(S.hidden)); } catch (e) {}
+    renderDash();
+  });
+  $('colAll').onclick = e => { e.preventDefault(); S.hidden = {}; try { localStorage.setItem('hiddenCols', '{}'); } catch (er) {} renderColMenu(); renderDash(); };
+  $('colStd').onclick = e => { e.preventDefault(); S.hidden = defaultHidden(isAdminView()); try { localStorage.removeItem('hiddenCols'); } catch (er) {} renderColMenu(); renderDash(); };
+  $('colWho').onclick = e => { e.preventDefault(); $('colMenu').style.display = 'none'; pickViewer(); };
+}
+$('colBtn').onclick = e => { e.stopPropagation(); const m = $('colMenu'); const on = m.style.display === 'none'; if (on) renderColMenu(); m.style.display = on ? 'grid' : 'none'; };
+$('colMenu').onclick = e => e.stopPropagation();
+document.addEventListener('click', () => { $('colMenu').style.display = 'none'; $('admMenu').style.display = 'none'; });
+
+/** 期間指定：日次集計から費用・CV・CPA・達成率を期間で計算し直す（着地予想・前日消化・オフラインは月のまま） */
+const ymd = dt => dt.getFullYear() + '-' + String(dt.getMonth() + 1).padStart(2, '0') + '-' + String(dt.getDate()).padStart(2, '0');
+function periodRange(v) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const day = n => { const x = new Date(today); x.setDate(x.getDate() + n); return x; };
+  if (v === 'yesterday') return [day(-1), day(-1)];
+  if (v === '7' || v === '30') return [day(-Number(v)), day(-1)];
+  if (v === 'thisMonth') return [new Date(today.getFullYear(), today.getMonth(), 1), today];
+  if (v === 'lastMonth') return [new Date(today.getFullYear(), today.getMonth() - 1, 1), new Date(today.getFullYear(), today.getMonth(), 0)];
+  return null;
+}
+async function setRange(from, to) {
+  if (!from || !to) { S.range = null; renderDash(); return; }
+  if (from > to) [from, to] = [to, from];
+  try {
+    // 着地予想・オフラインは期間の終わりの月で表示する
+    if (S.dash && S.dash.ym !== to.slice(0, 7)) await loadDash(to.slice(0, 7));
+    const daily = await api('api_dailyRange', from, to);
+    const fmt = x => Number(x.slice(5, 7)) + '/' + Number(x.slice(8, 10));
+    S.range = { from, to, daily, label: fmt(from) + '〜' + fmt(to) };
+    $('fFrom').value = from; $('fTo').value = to;
+    renderDash();
+  } catch (e) { fail(e); }
+}
+$('fPeriod').onchange = () => {
+  const v = $('fPeriod').value;
+  $('customRange').style.display = v === 'custom' ? '' : 'none';
+  if (!v) return setRange(null, null);
+  if (v === 'custom') { if (!$('fFrom').value) { const r = periodRange('7'); $('fFrom').value = ymd(r[0]); $('fTo').value = ymd(r[1]); } return; }
+  const r = periodRange(v); setRange(ymd(r[0]), ymd(r[1]));
+};
+$('applyRange').onclick = () => setRange($('fFrom').value, $('fTo').value);
+function applyRange(rows) {
+  const agg = {};
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  const yday = y.getFullYear() + '-' + String(y.getMonth() + 1).padStart(2, '0') + '-' + String(y.getDate()).padStart(2, '0');
+  const { from, to } = S.range;
+  const monthEnd = new Date(Number(from.slice(0, 4)), Number(from.slice(5, 7)), 0).getDate();
+  const wholeMonth = from.slice(8) === '01' && from.slice(0, 7) === to.slice(0, 7) && from.slice(0, 7) === S.dash.ym && (to >= yday || Number(to.slice(8)) === monthEnd);
+  (S.range.daily || []).forEach(x => {
+    const a = (agg[x['案件名']] = agg[x['案件名']] || { cost: 0, cv: 0, media: new Set() });
+    a.cost += Number(x['費用(Fee込み)']) || 0; a.cv += Number(x['CV']) || 0;
+    String(x['媒体'] || '').split('/').filter(Boolean).forEach(m => a.media.add(m));
+  });
+  return rows.map(r => {
+    const a = agg[r['案件名']] || { cost: 0, cv: 0, media: new Set() };
+    // スプレッドシートから取る実CVは月の合計しか無い（日別の列があるシートは日別の合計を使う）。月初から昨日以降までを見ているときだけ月の値を使い、それ以外の期間では出さない
+    if (r['CV取得元'] === 'スプレッドシート' && !r['CV日別']) a.cv = wholeMonth ? Number(r['CV']) || 0 : '';
+    const cpa = a.cv ? a.cost / a.cv : '';
+    const t = Number(r['目標CPA']) || 0;
+    return Object.assign({}, r, {
+      '費用(Fee込み)': Math.round(a.cost), CV: a.cv === '' ? '' : Math.round(a.cv * 100) / 100, CPA: cpa === '' ? '' : Math.round(cpa),
+      '達成率': t && cpa ? Math.round(t / cpa * 100) / 100 : '', '媒体': a.media.size ? Array.from(a.media).join('/') : r['媒体'],
+    });
+  });
+}
+
+function caseAlerts(name) { return (S.dash.alerts || []).filter(a => a['案件名'] === name); }
+
+function renderDash() {
+  const d = S.dash; if (!d) return;
+  const o = $('fOwner').value, rk = S.rank, t = $('fText').value.trim(), issueOnly = $('fIssue').checked;
+  // ランク以外の条件で絞った母集団（ランク別カード・ボタンの件数に使う）
+  const src = S.range ? applyRange(d.rows) : d.rows;
+  let base = src.filter(r => (!o || r['担当'] === o) && (!t || String(r['案件名']).includes(t)));
+  if (issueOnly) base = base.filter(r => caseAlerts(r['案件名']).length || r['状態'] !== 'OK');
+  if ($('fActive').checked) base = base.filter(r => (r['状態区分'] || '配信中') === '配信中');
+  let rows = base.filter(r => !rk || rankOf(r) === rk);
+  renderRankFilters(base);
+  const k = S.sort.key, dir = S.sort.dir;
+  const byOrder = (a, b) => (a['並び順'] - b['並び順']) || String(a['案件名']).localeCompare(String(b['案件名']), 'ja');
+  rows.sort((a, b) => {
+    if (k === '並び順') return byOrder(a, b);
+    const x = a[k], y = b[k];
+    if (typeof x === 'number' || typeof y === 'number') return ((Number(x) || 0) - (Number(y) || 0)) * dir || byOrder(a, b);
+    return String(x).localeCompare(String(y), 'ja') * dir || byOrder(a, b);
+  });
+  const ordering = k === '並び順';
+  $('resetOrder').style.display = ordering ? 'none' : '';
+
+  renderUnmapped(d);
+  const st = stats(rows);
+  const cost = st.cost, cv = st.cv, achieved = st.achieved, withTarget = { length: st.targets }, overBudget = st.over;
+  const alertN = rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0);
+  $('tiles').innerHTML = [
+    ['費用合計(Fee込み)', yen(cost)], ['CV合計', num(cv, 1)], ['全体CPA', cv ? yen(cost / cv) : '-'],
+    ['CPA目標達成', `${achieved} / ${withTarget.length}`], ['予算超過見込み', overBudget + '件', overBudget],
+    ['要確認アラート', alertN + '件', alertN],
+  ].map(([k, v, a]) => `<div class="tile ${a ? 'alert' : ''}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+
+  // 列の定義。id は表示/非表示の保存キー、grp: fix=常に表示 / on=オンライン / off=オフライン
+  const R = !!S.range;
+  const cols = [
+    { id: 'rank', key: 'ランク', label: 'ランク', grp: 'fix', cls: 'stk1' },
+    { id: 'name', key: '案件名', label: '案件名', grp: 'fix', cls: 'stk2' },
+    { id: 'owner', key: '担当', label: '担当', grp: 'on' },
+    { id: 'media', key: '媒体', label: '媒体', grp: 'on' },
+    { id: 'cost', key: '費用(Fee込み)', label: R ? '費用（期間）' : '費用', num: 1, grp: 'on' },
+    { id: 'fc', key: '着地予想(Fee込み)', label: '着地予想 / 予算' + (R ? '（月）' : ''), num: 1, grp: 'on' },
+    { id: 'allow', key: '日額利用目安(Fee抜き)', label: '日額利用目安(Fee抜き)', num: 1, grp: 'on' },
+    { id: 'mbud', key: '媒体日予算(Fee抜き)', label: '媒体の日予算(Fee抜き)', num: 1, grp: 'on' },
+    { id: 'cv', key: 'CV', label: R ? 'CV（期間）' : 'CV', num: 1, grp: 'on' },
+    { id: 'cpa', key: 'CPA', label: 'CPA', num: 1, grp: 'on' },
+    { id: 'tcpa', key: '目標CPA', label: '目標CPA', num: 1, grp: 'on' },
+    { id: 'ach', key: '達成率', label: '達成率', num: 1, grp: 'on' },
+    { id: 'yday', key: '前日消化(Fee込み)', label: '前日消化', num: 1, grp: 'on' },
+    { id: 'offk', label: 'オフラインKPI', grp: 'off' },
+    { id: 'offf', label: '確認頻度', grp: 'off' },
+    { id: 'offa', label: '実績', num: 1, grp: 'off' },
+    { id: 'offt', label: '目標', num: 1, grp: 'off' },
+    { id: 'offr', label: '達成率', num: 1, grp: 'off' },
+    { id: 'offpa', label: '実績', num: 1, grp: 'offp' },
+    { id: 'offpt', label: '目標', num: 1, grp: 'offp' },
+    { id: 'offpr', label: '達成率', num: 1, grp: 'offp' },
+    { id: 'offpd', label: '回収予定', grp: 'offp' },
+  ];
+  S.colDefs = cols;
+  const vis = cols.filter(c => c.grp === 'fix' || !S.hidden[c.id]);
+  const visOn = vis.filter(c => c.grp === 'on'), visOff = vis.filter(c => c.grp === 'off'), visOffP = vis.filter(c => c.grp === 'offp');
+  const visAllOff = visOff.concat(visOffP);
+  const NC = vis.length;
+  const offStart = c => c === visOff[0] || c === visOffP[0] ? ' off-start' : '';
+  const isOff = c => c.grp === 'off' || c.grp === 'offp';
+  const th = (c, extra) => `<th class="${c.num ? 'num' : ''} ${c.cls || ''}${isOff(c) ? ' offh' + offStart(c) : ''}" ${c.key ? `data-k="${c.key}"` : ''} ${extra || ''}>${c.label}${c.key && S.sort.key === c.key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+  const prevM = d.prevYm ? Number(String(d.prevYm).slice(5, 7)) + '月' : '前月';
+  // 1段目：オンライン／オフラインの区分（ランク・案件名は2段ぶち抜き）。2段目：各項目
+  const head = '<thead><tr class="h1">' + th(cols[0], 'rowspan="2"') + th(cols[1], 'rowspan="2"')
+    + (visOn.length ? `<th colspan="${visOn.length}" class="grp-on">オンライン（媒体）${R ? ' <span class="meta">' + esc(S.range.label) + '</span>' : ''}</th>` : '')
+    + (visOff.length ? `<th colspan="${visOff.length}" class="grp-off off-start">オフライン（${Number(String(d.ym).slice(5, 7))}月）</th>` : '')
+    + (visOffP.length ? `<th colspan="${visOffP.length}" class="grp-off grp-offp off-start">オフライン（前月 ${prevM}）</th>` : '') + '</tr>'
+    + '<tr class="h2">' + visOn.concat(visAllOff).map(c => th(c)).join('') + '</tr></thead>';
+  // 複数の案件で1つのオフラインKPIを共有する場合（同じ法人の複数案件など）：持ち主の行のセルを下の行まで結合する
+  const owners = {}; // 共有される案件名 → 持ち主の案件名
+  Object.keys(d.offline || {}).forEach(o => (d.offline[o] || []).forEach(k => (k['対象案件'] || []).forEach(m => (owners[m] = o))));
+  const spanOf = {}; // 案件名 → { rows: 結合行数 } / { skip: true } / { with: 持ち主 }
+  const planSpans = seq => {
+    seq.forEach((r, i) => {
+      const n = r['案件名'];
+      const members = new Set([].concat(...((d.offline || {})[n] || []).map(k => k['対象案件'] || [])));
+      if (!members.size) return;
+      let k = i + 1;
+      while (k < seq.length && members.has(seq[k]['案件名'])) { spanOf[seq[k]['案件名']] = { skip: true }; k++; }
+      if (k - i > 1) spanOf[n] = { rows: k - i };
+    });
+    seq.forEach(r => { const n = r['案件名']; if (owners[n] && !spanOf[n]) spanOf[n] = { with: owners[n] }; });
+  };
+  const offFmt = (v, unit) => v === '' || v === undefined ? '-' : unit === '円' ? yen(v) : unit === '%' ? num(v, 1) + '%' : num(v, 2);
+  const rowHtml = r => {
+    const name = esc(r['案件名']);
+    const budget = Number(r['月予算(Fee込み)']) || 0, fc = Number(r['着地予想(Fee込み)']) || 0;
+    const ratio = budget ? fc / budget : 0;
+    // 予算超過見込みは着地予想を赤字に
+    const bar = budget ? `<span class="${ratio > 1 ? 'ng' : ''}">${yen(fc)}</span> / ${yen(budget)}` : `<span class="meta">予算未設定</span> ${yen(fc)}`;
+    const ach = r['達成率'];
+    const done = ach !== '' && Number(ach) >= 1 && Number(r['CV']) > 0;
+    const mv = ordering ? '<span class="grip" title="ドラッグで並び替え">⋮⋮</span>' : '';
+    const st = r['状態区分'] && r['状態区分'] !== '配信中' ? ` <span class="badge b-mute">${esc(r['状態区分'])}</span>` : '';
+    const list = (d.offline || {})[r['案件名']] || [];
+    const prev = (d.offlinePrev || {})[r['案件名']] || [];
+    const pOf = o => prev.find(p => p.ID === o.ID) || {};
+    const line = f => list.map(o => `<div class="ol">${f(o)}</div>`).join('');
+    const lineP = f => list.map(o => `<div class="ol">${f(pOf(o))}</div>`).join('');
+    // オフラインは全KPIに実績が入って達成しているときだけ緑。未達・未入力は白
+    const allDone = ls => ls.length && ls.every(o => o['達成率'] !== '' && o['達成率'] !== undefined && Number(o['達成率']) >= 1) ? ' offdone' : '';
+    const od = allDone(list), odP = allDone(list.map(pOf));
+    const sp = spanOf[r['案件名']] || {};
+    const rsAttr = sp.rows ? ` rowspan="${sp.rows}"` : '';
+    const rateHtml = o => o['達成率'] === '' || o['達成率'] === undefined ? '-' : `<span class="${o['達成率'] >= 1 ? 'ok' : 'ng'}">${pct(o['達成率'])}</span>`;
+    const memo = o => o['取得メモ'] ? ' <span class="ng" title="' + esc(o['取得メモ']) + '">!</span>' : '';
+    // 実績0件（CPA系で単価が出せない場合も）は「0件」と表示
+    const actualFmt = o => o['件数'] === 0 ? '0件' : offFmt(o['実績'], o['単位']);
+    // 回収予定日：過ぎても実績が入っていなければ赤字
+    const today = new Date().toISOString().slice(0, 10);
+    const dueFmt = o => {
+      const dd = String(o['回収予定日'] || '');
+      if (!dd) return '-';
+      const late = dd < today && (o['実績'] === '' || o['実績'] === undefined);
+      return `<span class="${late ? 'ng' : ''}" title="${late ? '回収予定日を過ぎています' : ''}">${Number(dd.slice(5, 7))}/${Number(dd.slice(8, 10))}${late ? ' 未回収' : ''}</span>`;
+    };
+    const cell = {
+      rank: () => `<td class="stk1">${mv}<span class="rank-pill rank-${rankOf(r)}">${rankOf(r) === '未設定' ? '-' : rankOf(r)}</span></td>`,
+      name: () => `<td class="stk2">${name}${r['稼働日'] ? ` <span class="meta" title="稼働日の設定（案件の編集で変更）。残り日数は稼働日だけで数えます">${esc(r['稼働日'])}</span>` : ''}${st}</td>`,
+      owner: () => `<td>${esc(r['担当'])}</td>`,
+      // 媒体名をクリックするとその案件の管理画面を開く（同じ媒体に複数アカウント・キャンペーンがあれば選ぶメニュー）
+      media: () => `<td>${String(r['媒体'] || '').split('/').filter(Boolean).map(md => {
+        const ls = (r['管理画面'] || []).filter(l => l['媒体'] === md);
+        if (!ls.length) return esc(md);
+        if (ls.length === 1) return `<a class="adm" href="${esc(ls[0].url)}" target="_blank" rel="noopener" title="${esc(ls[0]['名前'])}${ls[0]['一覧'] ? '（MCCのアカウント一覧が開きます）' : ''}">${esc(md)}</a>`;
+        return `<a class="adm" href="#" data-adm="${esc(JSON.stringify(ls))}">${esc(md)}▾</a>`;
+      }).join('/')}</td>`,
+      cost: () => `<td class="num">${yen(r['費用(Fee込み)'])}</td>`,
+      fc: () => `<td class="num" title="${r['直近3日平均(Fee込み)'] !== '' && r['直近3日平均(Fee込み)'] !== undefined ? '昨日までの利用額 ＋ 直近3日の平均' + yen(r['直近3日平均(Fee込み)']) + '/日 × 残り' + (r['残り稼働日数'] !== '' && r['残り稼働日数'] !== undefined ? '稼働日数 ' + r['残り稼働日数'] + '日' : '日数') : ''}">${bar}</td>`,
+      // 予算どおりに着地させるための1日あたりの上限。前日消化より少なければ赤字（使いすぎ）
+      // 表示は媒体の日予算と同じFee抜き。使いすぎの判定はFee込み同士（直近3日平均と比べる）
+      allow: () => {
+        const a = r['日額利用目安(Fee込み)'], ax = r['日額利用目安(Fee抜き)'];
+        if (a === '' || a === undefined) return '<td class="num">-</td>';
+        const over = Number(a) <= 0 || Number(r['直近3日平均(Fee込み)']) > Number(a);
+        const shown = ax === '' || ax === undefined ? a : ax;
+        return `<td class="num" title="（予算 − 昨日までの利用額）÷ 残り${r['残り稼働日数'] !== '' && r['残り稼働日数'] !== undefined ? '稼働日数（' + r['残り稼働日数'] + '日）' : '日数'}。Fee抜き（媒体の設定値と同じ単位）／Fee込みでは ${yen(a)}"><span class="${over ? 'ng' : ''}">${Number(a) <= 0 ? '予算消化済' : yen(shown)}</span></td>`;
+      },
+      // 媒体で設定中の日予算（配信中キャンペーンの合計）。表示は媒体の設定値そのまま(Fee抜き)、
+      // Fee込みに換算すると日額利用目安を上回る場合は赤字（そのままだと予算超過）
+      mbud: () => {
+        const raw = r['媒体日予算(Fee抜き)'], fee = r['媒体日予算(Fee込み)'], a = r['日額利用目安(Fee込み)'];
+        if (raw === '' || raw === undefined) return '<td class="num"><span class="meta" title="配信中キャンペーンの日予算が取れない（Yahoo等）か、配信中のキャンペーンがありません">-</span></td>';
+        const over = a !== '' && a !== undefined && Number(fee) > Number(a);
+        // 複数媒体に出稿している案件は各媒体の合算。Yahoo（ATOM取込）は日予算が取れないので含まれない
+        const noY = /Yahoo/.test(r['媒体'] || '');
+        return `<td class="num" title="媒体で設定中の日予算の合計（${esc(r['媒体'] || '')}の合算・Fee抜き）。Fee込み換算 ${yen(fee)}${noY ? '。Yahoo分は含まない' : ''}${over ? '：日額利用目安を上回っています' : ''}"><span class="${over ? 'ng' : ''}">${yen(raw)}</span>${noY ? '<span class="meta"> (Yahoo除く)</span>' : ''}</td>`;
+      },
+      cv: () => `<td class="num">${r['CV取得元'] === 'スプレッドシート' ? '<span class="meta" title="実際の問い合わせ数（スプレッドシートから取得・月単位）">実</span> ' : ''}${r['CV取得元'] === 'スプレッドシート' && r['CV'] === '' ? '<span class="meta" title="実CVは月の合計のみのため、この期間では表示できません（月全体・今月で表示）">月のみ</span>' : num(r['CV'], 2)}</td>`,
+      cpa: () => `<td class="num">${yen(r['CPA'])}</td>`,
+      tcpa: () => `<td class="num">${yen(r['目標CPA'])}</td>`,
+      ach: () => `<td class="num">${ach === '' ? '-' : `<span class="${ach >= 1 ? 'ok' : 'ng'}">${pct(ach)}</span>`}</td>`,
+      yday: () => `<td class="num">${yen(r['前日消化(Fee込み)'])}</td>`,
+      offk: c => `<td class="off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => esc(o['KPI名']) + (o['実績の入れ方'] === 'セル参照' ? ' <span class="meta" title="スプレッドシートから自動取得">↻</span>' : '') + ((o['対象案件'] || []).length ? ' <span class="meta" title="' + esc([r['案件名']].concat(o['対象案件']).join('・')) + '">（' + (o['対象案件'].length + 1) + '案件共通）</span>' : ''))}</td>`,
+      offf: c => `<td class="off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => o['確認頻度'] ? esc(o['確認頻度']) : '<span class="meta">-</span>')}</td>`,
+      offa: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => actualFmt(o) + memo(o))}</td>`,
+      offt: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => offFmt(o['目標'], o['単位']))}</td>`,
+      offr: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(rateHtml)}</td>`,
+      offpa: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(o => actualFmt(o) + memo(o))}</td>`,
+      offpt: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(o => offFmt(o['目標'], o['単位']))}</td>`,
+      offpr: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(rateHtml)}</td>`,
+      offpd: c => `<td class="off offp${offStart(c)}" data-name="${name}"${rsAttr}>${lineP(dueFmt)}</td>`,
+    };
+    const tds = vis.map(c => {
+      if (!isOff(c)) return cell[c.id](c);
+      // オフラインを追わない案件（案件目標シートで目標「-」）は塗りつぶす
+      if (r['オフライン対象外']) return c === visAllOff[0] ? `<td class="off off-start offna" colspan="${visAllOff.length}" title="オフラインKPIは追わない案件（案件の編集で変更できます）">対象外</td>` : '';
+      if (sp.skip) return ''; // 上の行（共有KPIの持ち主）のセルに結合済み
+      if (sp.with) return c === visAllOff[0] ? `<td class="off off-start" data-name="${esc(sp.with)}" colspan="${visAllOff.length}"><span class="meta">${esc(sp.with)} と共通</span></td>` : '';
+      if (!list.length) return c === visAllOff[0] ? `<td class="off off-start" data-name="${name}" colspan="${visAllOff.length}"><span class="meta">＋ オフラインKPIを設定</span></td>` : '';
+      return cell[c.id](c);
+    }).join('');
+    return `<tr class="click ${done ? 'achieved' : ''}" data-name="${name}" data-rank="${rankOf(r)}" draggable="${ordering}">${tds}</tr>`;
+  };
+  let body;
+  if ($('fGroup').checked) {
+    // ランクごとにまとめ、見出し行に小計を出す
+    body = RANKS.concat(['未設定']).map(g => {
+      const rs = rows.filter(r => rankOf(r) === g);
+      if (!rs.length) return '';
+      const x = stats(rs);
+      return `<tr class="grp-row rank-${g}"><td colspan="${NC}"><span class="grp-stick"><span class="rank-pill rank-${g}">${g === '未設定' ? 'ランク未設定' : g + 'ランク'}</span>
+        ${rs.length}件 ／ 費用 <b>${yen(x.cost)}</b> ／ CV <b>${num(x.cv, 1)}</b> ／ CPA <b>${x.cv ? yen(x.cost / x.cv) : '-'}</b>
+        ／ 目標達成 <b>${x.achieved} / ${x.targets}</b>${x.over ? ` ／ <span class="ng">予算超過見込み ${x.over}件</span>` : ''}</span></td></tr>` + (planSpans(rs), rs.map(rowHtml).join(''));
+    }).join('');
+  } else {
+    planSpans(rows);
+    body = rows.map(rowHtml).join('');
+  }
+  $('tbl').innerHTML = head + '<tbody>' + (body || `<tr><td colspan="${NC}" class="empty">該当する案件がありません</td></tr>`) + '</tbody>';
+  $('tbl').querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
+    S.sort = { key: th.dataset.k, dir: S.sort.key === th.dataset.k ? -S.sort.dir : -1 }; renderDash();
+  });
+  $('tbl').querySelectorAll('tr.click').forEach(tr => tr.onclick = () => openDetail(tr.dataset.name));
+  $('tbl').querySelectorAll('td.off:not(.offna)').forEach(td => td.onclick = e => { e.stopPropagation(); openOffline(td.dataset.name); });
+  // 管理画面リンク：行クリック（詳細）と分ける。複数あるときはメニューを出す
+  $('tbl').querySelectorAll('a.adm').forEach(a => a.onclick = e => {
+    e.stopPropagation();
+    if (!a.dataset.adm) return;
+    e.preventDefault();
+    const ls = JSON.parse(a.dataset.adm), m = $('admMenu'), b = a.getBoundingClientRect();
+    m.innerHTML = ls.map(l => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l['名前'])}${l['一覧'] ? ' <span class="meta">（MCC一覧）</span>' : ''}</a>`).join('');
+    m.style.left = (b.left + window.scrollX) + 'px'; m.style.top = (b.bottom + window.scrollY + 4) + 'px'; m.style.display = 'block';
+  });
+  if (ordering) bindDrag();
+}
+
+/** 毎朝の媒体チェックで「どの案件にも紐付いていない出稿」があれば、進捗の一番上に赤帯で出す */
+function renderUnmapped(d) {
+  const list = (d.alerts || []).filter(a => a['種別'] === '案件未登録の出稿');
+  $('unmappedBanner').innerHTML = !list.length ? '' : `<div class="um-banner">
+    <h3>⚠ どの案件にも紐付いていない出稿があります（${list.length}件）</h3>
+    <ul>${list.map(a => `<li>${esc(a['内容'])}</li>`).join('')}</ul>
+    <div class="meta">配信されているのに進捗に入っていない費用です。新しい案件なら案件を作成、既存案件なら紐付けてください。</div>
+    <button class="btn small" id="umGo">出稿状況で紐付ける →</button></div>`;
+  if (list.length) $('umGo').onclick = () => document.querySelector('nav button[data-view="delivery"]').click();
+}
+
+/** 行をつかんで並び替え。ランク別表示のときは同じランクの中だけ動かせる。画面は即反映し、保存は裏で行う */
+function bindDrag() {
+  const grouped = $('fGroup').checked;
+  const trs = Array.from($('tbl').querySelectorAll('tr.click'));
+  const clear = () => trs.forEach(t => t.classList.remove('drop-before', 'drop-after'));
+  trs.forEach(tr => {
+    tr.addEventListener('dragstart', e => {
+      S.drag = { name: tr.dataset.name, rank: tr.dataset.rank };
+      tr.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', tr.dataset.name);
+    });
+    tr.addEventListener('dragend', () => { tr.classList.remove('dragging'); clear(); S.drag = null; });
+    tr.addEventListener('dragover', e => {
+      const d = S.drag;
+      if (!d || d.name === tr.dataset.name || (grouped && d.rank !== tr.dataset.rank)) return;
+      e.preventDefault();
+      const rc = tr.getBoundingClientRect();
+      clear();
+      tr.classList.add(e.clientY > rc.top + rc.height / 2 ? 'drop-after' : 'drop-before');
+    });
+    tr.addEventListener('drop', e => {
+      e.preventDefault();
+      const d = S.drag; if (!d) return;
+      const after = tr.classList.contains('drop-after');
+      clear();
+      placeCase(d.name, tr.dataset.name, after);
+    });
+  });
+}
+
+function placeCase(name, target, after) {
+  const all = S.dash.rows.slice().sort((a, b) => (a['並び順'] - b['並び順']) || String(a['案件名']).localeCompare(String(b['案件名']), 'ja'));
+  const names = all.map(r => r['案件名']).filter(n => n !== name);
+  const at = names.indexOf(target);
+  if (at < 0) return;
+  names.splice(after ? at + 1 : at, 0, name);
+  names.forEach((n, k) => { const r = S.dash.rows.find(x => x['案件名'] === n); if (r) r['並び順'] = k + 1; });
+  renderDash();
+  api('api_saveOrder', names).catch(fail);
+}
+$('resetOrder').onclick = () => { S.sort = { key: '並び順', dir: 1 }; renderDash(); };
+
+function stats(rows) {
+  const cost = rows.reduce((a, r) => a + (Number(r['費用(Fee込み)']) || 0), 0);
+  const cv = rows.reduce((a, r) => a + (Number(r['CV']) || 0), 0);
+  // 母数は表示中の行数（1法人で複数行に分かれていればそれぞれ1件）。目標CPA未設定・CV0は未達扱い
+  return {
+    cost, cv, targets: rows.length, achieved: rows.filter(r => r['目標CPA'] !== '' && r['CV'] > 0 && r['達成率'] >= 1).length,
+    over: rows.filter(r => r['月予算(Fee込み)'] && r['着地予想(Fee込み)'] > r['月予算(Fee込み)']).length,
+    alerts: rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0),
+  };
+}
+
+/** ランク切替ボタンとランク別カード */
+function renderRankFilters(base) {
+  const groups = RANKS.concat(base.some(r => rankOf(r) === '未設定') ? ['未設定'] : []);
+  $('rankChips').innerHTML = [['', '全ランク', base.length]].concat(groups.map(g => [g, g === '未設定' ? '未設定' : g, base.filter(r => rankOf(r) === g).length]))
+    .map(([v, l, n]) => `<button class="chip ${S.rank === v ? 'on' : ''} ${v ? 'rank-' + v : ''}" data-rank="${v}">${l} <span>${n}</span></button>`).join('');
+  $('rankChips').querySelectorAll('button').forEach(b => b.onclick = () => { S.rank = b.dataset.rank; renderDash(); });
+  $('rankCards').innerHTML = groups.map(g => {
+    const rs = base.filter(r => rankOf(r) === g), x = stats(rs);
+    return `<div class="rank-card rank-${g} ${S.rank === g ? 'on' : ''}" data-rank="${g}">
+      <div class="rc-head"><span class="rank-pill rank-${g}">${g === '未設定' ? '未設定' : g + 'ランク'}</span><span class="meta">${rs.length}件</span>${x.alerts ? `<span class="badge b-bad">要確認 ${x.alerts}</span>` : ''}</div>
+      <div class="rc-grid"><div><div class="k">費用</div><div class="v">${yen(x.cost)}</div></div><div><div class="k">CV</div><div class="v">${num(x.cv, 1)}</div></div>
+      <div><div class="k">CPA</div><div class="v">${x.cv ? yen(x.cost / x.cv) : '-'}</div></div><div><div class="k">目標達成</div><div class="v ${x.targets && x.achieved === x.targets ? 'ok' : ''}">${x.achieved} / ${x.targets}</div></div></div>
+    </div>`;
+  }).join('');
+  $('rankCards').querySelectorAll('.rank-card').forEach(c => c.onclick = () => { S.rank = S.rank === c.dataset.rank ? '' : c.dataset.rank; renderDash(); });
+}
+
+function renderAlerts() {
+  const a = S.dash.alerts || [];
+  $('alertCount').style.display = a.length ? '' : 'none';
+  $('alertCount').textContent = a.length;
+  const rk = n => { const r = S.dash.rows.find(x => x['案件名'] === n); return r ? rankOf(r) : ''; };
+  const order = x => ({ A: 0, B: 1, C: 2 }[rk(x['案件名'])] ?? 3);
+  $('alertList').innerHTML = a.length ? a.slice().sort((x, y) => order(x) - order(y)).map(x => `<li>${x['案件名'] && rk(x['案件名']) ? `<span class="rank-pill rank-${rk(x['案件名'])}">${rk(x['案件名']) === '未設定' ? '-' : rk(x['案件名'])}</span>` : '<span class="rank-pill">-</span>'}<span class="badge ${/設定/.test(x['種別']) ? 'b-warn' : 'b-bad'}">${esc(x['種別'])}</span><div><b>${esc(x['案件名'])}</b> ${esc(x['内容'])}</div></li>`).join('')
+    : '<li class="empty">異常はありません</li>';
+}
+
+// ---------- 出稿状況 ----------
+S.dStatus = '今月';
+async function loadDelivery() {
+  try {
+    S.delivery = await api('api_delivery');
+    if (!S.settings) S.settings = await api('api_settings');
+    const media = [...new Set(S.delivery.accounts.map(a => a['媒体']))];
+    $('dMedia').innerHTML = '<option value="">媒体：すべて</option>' + media.map(m => `<option value="${m}">${esc(S.delivery.media[m] || m)}</option>`).join('');
+    renderDelivery();
+  } catch (e) { fail(e); }
+}
+['dMedia', 'dText', 'dTodo'].forEach(id => $(id).addEventListener('input', renderDelivery));
+
+function renderDelivery() {
+  const d = S.delivery; if (!d) return;
+  const all = d.accounts;
+  const todoN = all.filter(a => a['要対応']).length;
+  $('deliveryCount').style.display = todoN ? '' : 'none'; $('deliveryCount').textContent = todoN;
+  const active = all.filter(a => a['当月消化(Fee抜き)'] > 0);
+  const unreg = active.filter(a => a['未紐付き消化(Fee抜き)'] >= 1);
+  const unregYen = unreg.reduce((n, a) => n + (Number(a['未紐付き消化(Fee抜き)']) || 0), 0);
+  const fresh = active.filter(a => a['新規'] || a['新規キャンペーン']);
+  const link = active.filter(a => /^漏れ/.test(a['ATOM連携']) || /^未掲載/.test(a['案件目標シート']));
+  $('dTiles').innerHTML = [
+    ['配信中のアカウント', all.filter(a => a['配信状況'] === '配信中').length + '件', 0, ''],
+    ['当月の媒体費(Fee抜き)', yen(active.reduce((n, a) => n + (Number(a['当月消化(Fee抜き)']) || 0), 0)), 0, ''],
+    ['案件未登録の出稿', unreg.length + '件', unreg.length, unreg.length ? yen(unregYen) + ' が案件進捗に入っていません' : '登録漏れなし'],
+    [`新規出稿（${d.newDays}日以内）`, fresh.length + '件', 0, 'アカウント／キャンペーンの配信開始'],
+    ['ATOM・案件シートの連携漏れ', link.length + '件', link.length, ''],
+  ].map(([k, v, a, sub]) => `<div class="tile ${a ? 'alert' : ''}"><div class="k">${k}</div><div class="v">${v}</div>${sub ? `<div class="meta">${sub}</div>` : ''}</div>`).join('');
+
+  // 既定は「今月出稿あり」（当月消化>0）。停止中で消化0のアカウントは「すべて」で表示
+  const statuses = [['今月', '今月出稿あり'], ['配信中', '配信中'], ['前日停止', '前日停止'], ['停止', '今月出稿なし'], ['', 'すべて']];
+  const cnt = v => v === '今月' ? active.length : v ? all.filter(a => a['配信状況'] === v).length : all.length;
+  $('dStatus').innerHTML = statuses.map(([v, l]) => `<button class="chip ${S.dStatus === v ? 'on' : ''}" data-st="${v}">${l} <span>${cnt(v)}</span></button>`).join('');
+  $('dStatus').querySelectorAll('button').forEach(b => b.onclick = () => { S.dStatus = b.dataset.st; renderDelivery(); });
+
+  const m = $('dMedia').value, t = $('dText').value.trim(), todo = $('dTodo').checked;
+  const rows = all.filter(a => (!S.dStatus || (S.dStatus === '今月' ? a['当月消化(Fee抜き)'] > 0 : a['配信状況'] === S.dStatus)) && (!m || a['媒体'] === m)
+    && (!t || String(a['アカウント名']).includes(t) || String(a['紐付け先案件']).includes(t)) && (!todo || a['要対応']));
+  const stBadge = st => `<span class="badge ${st === '配信中' ? 'b-good' : st === '前日停止' ? 'b-warn' : 'b-mute'}">${esc(st)}</span>`;
+  const prBadge = p => p === '登録済' ? '<span class="badge b-good">登録済</span>' : p === '—' ? '<span class="meta">—</span>' : `<span class="badge b-bad">${esc(p)}</span>`;
+  const chk = v => !v || v === '—' ? '<span class="meta">—</span>' : /^(あり|掲載)/.test(v) ? `<span class="ok" title="${esc(v)}">✓</span>` : /照合不可|確認不可/.test(v) ? `<span class="meta" title="参照先が未設定か、読む権限がありません">${esc(v)}</span>` : `<span class="badge b-warn" title="${esc(v)}">${esc(v.split(':')[0])}</span>`;
+  $('dTbl').innerHTML = `<thead><tr><th>媒体</th><th>アカウント</th><th>配信</th><th class="num">前日</th><th class="num">当月</th><th>最終消化</th><th>案件進捗</th><th>紐付け先案件</th><th>ATOM</th><th>案件シート</th><th>要対応</th><th></th></tr></thead><tbody>` +
+    (rows.map((a, i) => `<tr class="${a['要対応'] ? 'todo-row' : ''}">
+      <td>${esc(d.media[a['媒体']] || a['媒体'])}</td>
+      <td><a href="#" data-exp="${i}">▸</a> ${esc(a['アカウント名'])} <span class="meta">${esc(a['アカウントID'])}</span>${a['新規'] ? ' <span class="badge b-new">新規</span>' : ''}</td>
+      <td>${stBadge(a['配信状況'])}</td>
+      <td class="num">${yen(a['前日消化(Fee抜き)'])}</td><td class="num">${yen(a['当月消化(Fee抜き)'])}</td>
+      <td class="meta">${esc(String(a['最終消化日']).slice(5, 10).replace('-', '/'))}</td>
+      <td>${prBadge(a['案件進捗'])}${a['未紐付き消化(Fee抜き)'] >= 1 && a['案件進捗'] !== '—' ? `<div class="meta ng">未登録 ${yen(a['未紐付き消化(Fee抜き)'])}</div>` : ''}</td>
+      <td style="white-space:normal;min-width:160px">${esc(a['紐付け先案件'] || '')}</td>
+      <td>${chk(a['ATOM連携'])}</td><td>${chk(a['案件目標シート'])}</td>
+      <td style="white-space:normal;min-width:180px">${String(a['要対応'] || '').split(' / ').filter(Boolean).map(x => `<span class="badge ${/新規/.test(x) ? 'b-new' : /未登録/.test(x) ? 'b-bad' : 'b-warn'}">${esc(x)}</span>`).join('')}</td>
+      <td>${a['案件進捗'] === '未登録' || a['案件進捗'] === '一部未登録' ? `<button class="btn small primary" data-new="${i}">案件を作成</button> <button class="btn small" data-link="${i}">既存案件に紐付け</button>` : ''}</td>
+    </tr><tr class="exp-row" id="exp-${i}" style="display:none"><td colspan="12"></td></tr>`).join('') || `<tr><td colspan="12" class="empty">${all.length ? '該当するアカウントがありません' : '媒体のデータがまだありません（Meta・Google広告などを接続して「今すぐ更新」すると表示されます）'}</td></tr>`) + '</tbody>';
+  $('dTbl').querySelectorAll('[data-exp]').forEach(x => x.onclick = e => { e.preventDefault(); toggleCampaigns(rows[x.dataset.exp], x.dataset.exp, x); });
+  $('dTbl').querySelectorAll('[data-link]').forEach(b => b.onclick = () => {
+    const a = rows[b.dataset.link];
+    openMapping({ '媒体': a['媒体'], 'アカウントID': a['アカウントID'], 'アカウント名': a['アカウント名'], _preCampaigns: unmappedCampaigns(a) });
+  });
+  $('dTbl').querySelectorAll('[data-new]').forEach(b => b.onclick = () => quickCreateCase(rows[b.dataset.new]));
+}
+
+function campaignsOf(a) {
+  const first = {};
+  S.delivery.firstSpend.filter(f => f['媒体'] === a['媒体'] && String(f['アカウントID']) === String(a['アカウントID'])).forEach(f => (first[String(f['キャンペーンID'])] = String(f['初回消化日']).slice(0, 10)));
+  return S.delivery.campaigns.filter(c => c['媒体'] === a['媒体'] && String(c['アカウントID']) === String(a['アカウントID']))
+    .map(c => Object.assign({}, c, { 初回: first[String(c['キャンペーンID'])] || '' }))
+    .sort((x, y) => (y['期間内消化(Fee抜き)'] || 0) - (x['期間内消化(Fee抜き)'] || 0));
+}
+function unmappedCampaigns(a) { return campaignsOf(a).filter(c => c['期間内消化(Fee抜き)'] > 0 && !c['紐付け先']).map(c => String(c['キャンペーンID'])); }
+
+function toggleCampaigns(a, i, link) {
+  const row = $('exp-' + i);
+  const open = row.style.display === 'none';
+  row.style.display = open ? '' : 'none';
+  link.textContent = open ? '▾' : '▸';
+  if (!open) return;
+  const cs = campaignsOf(a);
+  row.firstElementChild.innerHTML = `<table class="sub"><tr><th>キャンペーン</th><th>状態</th><th class="num">期間内消化</th><th>初回消化日</th><th>紐付け先</th><th></th></tr>` +
+    (cs.map(c => `<tr><td>${esc(c['キャンペーン名'])}</td><td class="meta">${esc(c['状態'] || '')}</td><td class="num">${yen(c['期間内消化(Fee抜き)'])}</td>
+      <td class="meta">${esc(c['初回'])}</td>
+      <td>${c['紐付け先'] ? esc(c['紐付け先']) : c['期間内消化(Fee抜き)'] > 0 ? '<span class="badge b-bad">未登録</span>' : '<span class="meta">—</span>'}</td>
+      <td>${!c['紐付け先'] ? `<button class="btn small" data-cl="${esc(c['キャンペーンID'])}">案件に紐付け</button>` : ''}</td></tr>`).join('') || '<tr><td class="empty" colspan="6">キャンペーン一覧がありません</td></tr>') + '</table>';
+  row.querySelectorAll('[data-cl]').forEach(b => b.onclick = () => openMapping({ '媒体': a['媒体'], 'アカウントID': a['アカウントID'], 'アカウント名': a['アカウント名'], _preCampaign: b.dataset.cl }));
+}
+
+/** 未登録のアカウントから案件を作り、そのまま紐付け画面へ */
+async function quickCreateCase(a) {
+  const name = prompt('新しい案件名（旧デイリー進捗のB列と同じ表記がおすすめ）', a['アカウント名']);
+  if (!name) return;
+  try {
+    await api('api_saveCase', { '案件名': name.trim(), '状態': '配信中' }, '', whoName());
+    S.settings = await api('api_settings');
+    toast('案件「' + name + '」を作成しました。紐付けるキャンペーンとCVを選んでください');
+    openMapping({ '案件名': name.trim(), '媒体': a['媒体'], 'アカウントID': a['アカウントID'], 'アカウント名': a['アカウント名'], _preCampaigns: unmappedCampaigns(a) });
+  } catch (e) { fail(e); }
+}
+
+// ---------- 案件詳細 ----------
+async function openDetail(name) {
+  const r = S.dash.rows.find(x => x['案件名'] === name);
+  showModal(`<h2>${esc(name)} <span class="meta">${esc(S.dash.ym)}</span></h2><div class="empty">読み込み中…</div>`);
+  try {
+    const d = await api('api_caseDetail', name, S.dash.ym);
+    const al = caseAlerts(name);
+    showModal(`
+      <h2>${esc(name)} <span class="meta">${esc(S.dash.ym)} ／ ${esc(r['担当'])} ／ ${esc(r['媒体'])}</span></h2>
+      <div class="tiles">
+        <div class="tile"><div class="k">費用(Fee込み)</div><div class="v">${yen(r['費用(Fee込み)'])}</div></div>
+        <div class="tile"><div class="k">CV</div><div class="v">${num(r['CV'], 2)}</div></div>
+        <div class="tile"><div class="k">CPA / 目標</div><div class="v">${yen(r['CPA'])}</div><div class="meta">目標 ${yen(r['目標CPA'])}</div></div>
+        <div class="tile"><div class="k">着地予想 / 予算</div><div class="v">${yen(r['着地予想(Fee込み)'])}</div><div class="meta">予算 ${yen(r['月予算(Fee込み)'])}</div></div>
+        <div class="tile"><div class="k">ATOM照合</div><div class="v">${r['ATOM費用'] === '' ? '-' : yen(r['ATOM差額'])}</div><div class="meta">ATOM ${yen(r['ATOM費用'])}</div></div>
+      </div>
+      ${al.length ? '<ul style="padding-left:18px">' + al.map(a => `<li><b>${esc(a['種別'])}</b> ${esc(a['内容'])}</li>`).join('') + '</ul>' : ''}
+      <canvas id="chart" height="110"></canvas>
+      <div class="grid2">
+        <div><h3>CV内訳</h3><div class="card"><table>${d.cv.length ? d.cv.map(c => `<tr><td>${esc(c['CV名'])}</td><td class="num">${num(c['件数'], 2)}</td></tr>`).join('') : '<tr><td class="empty">CVなし</td></tr>'}</table></div></div>
+        <div><h3>直近の推移</h3><div class="card"><table><tr><th>月</th><th class="num">費用</th><th class="num">CV</th><th class="num">CPA</th></tr>${d.history.map(h => `<tr><td>${String(h['年月']).slice(0, 7)}</td><td class="num">${yen(h['費用(Fee込み)'])}</td><td class="num">${num(h['CV'], 1)}</td><td class="num">${yen(h['CPA'])}</td></tr>`).join('')}</table></div></div>
+      </div>
+      <h3>紐付け（集計元）</h3>
+      <div class="card"><table><tr><th>媒体</th><th>アカウント</th><th>キャンペーン条件</th><th>CV定義</th></tr>
+        ${d.maps.map(m => `<tr><td>${esc(m['媒体'])}</td><td>${esc(m['アカウント名'])} <span class="meta">${esc(m['アカウントID'])}</span></td><td>${esc(condText(m))}</td><td>${esc(cvText(m))}</td></tr>`).join('') || '<tr><td class="empty">紐付けがありません</td></tr>'}
+      </table></div>
+      <div class="row-actions"><button class="btn" onclick="closeModal()">閉じる</button></div>`);
+    if (S.chart) S.chart.destroy();
+    S.chart = new Chart($('chart'), {
+      data: {
+        labels: d.daily.map(x => String(x['日付']).slice(5, 10)),
+        datasets: [
+          { type: 'bar', label: '費用(Fee込み)', data: d.daily.map(x => x['費用(Fee込み)']), backgroundColor: '#9db4ef', yAxisID: 'y', order: 2 },
+          { type: 'line', label: 'CV', data: d.daily.map(x => x['CV']), borderColor: '#c62828', backgroundColor: '#c62828', yAxisID: 'y1', order: 1 },
+        ],
+      },
+      options: { plugins: { legend: { position: 'bottom' } }, scales: { y: { ticks: { callback: v => '¥' + v.toLocaleString() } }, y1: { position: 'right', beginAtZero: true, grid: { display: false } } } },
+    });
+  } catch (e) { fail(e); }
+}
+function condText(m) {
+  const names = String(m['キャンペーン名'] || '').split('|').filter(Boolean);
+  if (!String(m['キャンペーンID'] || '')) return 'アカウント全体';
+  return names.length <= 2 ? names.join('、') : names.slice(0, 2).join('、') + ` ほか${names.length - 2}件`;
+}
+function cvText(m) {
+  const defs = (S.settings && S.settings.cvDefs) || [];
+  const keys = String(m['CV定義'] || '').split('|').filter(Boolean);
+  if (!keys.length) return '標準CV';
+  return keys.map(k => (defs.find(d => d['媒体'] === m['媒体'] && String(d['アカウントID']) === String(m['アカウントID']) && d['CVキー'] === k) || {})['表示名'] || k).join('、');
+}
+
+// ---------- 設定 ----------
+// ---------- Yahoo!広告 API連携 ----------
+function renderYahoo(st) {
+  const box = $('yahooBox');
+  const head = st ? `<div style="margin-bottom:8px">状態：${!st.hasClient ? '<span class="ng">クライアントID／シークレット未登録</span>' : !st.connected ? '未連携（ATOMから取込中）' : st.useApi ? '<span class="ok">APIで取得中</span>' : '連携済み・まだATOMから取込中'}${st && st.error ? ' <span class="ng">' + esc(st.error) + '</span>' : ''}</div>` : '';
+  const hosts = st && st.hosts && st.hosts.length ? '<ul style="margin:6px 0 10px 18px">' + st.hosts.map(h => `<li>${esc(h.media)}（MCC ${esc(h.mcc || '未設定')}）：${h.error ? '<span class="ng">' + esc(h.error) + '</span>' : (h.accounts.length + 'アカウント ' + '<span class="meta">' + esc(h.accounts.slice(0, 8).map(a => a.accountName).join('、')) + (h.accounts.length > 8 ? ' ほか' : '') + '</span>')}</li>`).join('') + '</ul>' : '';
+  box.innerHTML = head + hosts + `
+    <div class="meta" style="margin-bottom:8px">クライアントID・シークレットは Apps Script の「プロジェクトの設定 › スクリプト プロパティ」に YAHOO_CLIENT_ID ／ YAHOO_CLIENT_SECRET として登録してください（この画面には表示しません）。</div>
+    <div class="filters" style="margin:0">
+      <button class="btn" id="yStatus">連携状態を確認</button>
+      <button class="btn" id="yAuth">① Yahoo!で承認する</button>
+      <input id="yCode" placeholder="② 承認後に表示されたコード（またはURLごと）" style="min-width:280px">
+      <button class="btn primary" id="yConnect">連携する</button>
+      ${st && st.connected ? (st.useApi ? '<button class="btn" id="yAtom">ATOM取込に戻す</button>' : '<button class="btn" id="yApi">③ APIでの取得に切り替える</button>') : ''}
+    </div>`;
+  $('yStatus').onclick = () => busy($('yStatus'), async () => renderYahoo(await api('api_yahooStatus')));
+  // 非同期の後の window.open はブロックされるため、承認画面へのリンクを出してクリックしてもらう
+  $('yAuth').onclick = () => busy($('yAuth'), async () => {
+    const url = await api('api_yahooAuthUrl');
+    $('yAuth').outerHTML = `<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">① Yahoo!の承認画面を開く ↗</a>`;
+    toast('リンクを開いて承認し、表示されたコードを②に貼ってください');
+  });
+  $('yConnect').onclick = () => busy($('yConnect'), async () => { const st2 = await api('api_yahooConnect', $('yCode').value); toast('連携しました'); renderYahoo(st2); });
+  if ($('yApi')) $('yApi').onclick = () => busy($('yApi'), async () => {
+    if (!confirm('次回の更新からYahoo!広告をAPIで取得します。Yahooのアカウントを案件に紐付けてから切り替えてください（未紐付きの消化として表示されます）。切り替えますか？')) return;
+    await api('api_yahooUseApi', true); toast('切り替えました。次回の更新から反映されます'); renderYahoo(await api('api_yahooStatus'));
+  });
+  if ($('yAtom')) $('yAtom').onclick = () => busy($('yAtom'), async () => { await api('api_yahooUseApi', false); toast('ATOM取込に戻しました'); renderYahoo(await api('api_yahooStatus')); });
+}
+
+async function loadSettings() {
+  try { S.settings = await api('api_settings'); renderSettings(); } catch (e) { fail(e); }
+}
+function renderSettings() {
+  const s = S.settings;
+  if (!$('yStatus')) renderYahoo(null);
+  // 未紐付き
+  const um = s.unmapped.filter(u => String(u['年月']).slice(0, 7) === (S.dash ? S.dash.ym : ''));
+  $('tUnmapped').innerHTML = '<tr><th>媒体</th><th>アカウント</th><th>キャンペーン</th><th class="num">消化(Fee抜き)</th><th></th></tr>' +
+    (um.map((u, i) => `<tr><td>${esc(s.media[u['媒体']] || u['媒体'])}</td><td>${esc(u['アカウント名'])} <span class="meta">${esc(u['アカウントID'])}</span></td><td>${esc(u['キャンペーン名'])}</td><td class="num">${yen(u['消化額(Fee抜き)'])}</td>
+      <td><button class="btn small" data-um="${i}">案件に紐付け</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">ありません 👍</td></tr>');
+  $('tUnmapped').querySelectorAll('[data-um]').forEach(b => b.onclick = () => {
+    const u = um[b.dataset.um];
+    openMapping({ '媒体': u['媒体'], 'アカウントID': u['アカウントID'], 'アカウント名': u['アカウント名'], _preCampaign: u['キャンペーンID'] });
+  });
+
+  // 案件＋紐付け
+  const mapsBy = {};
+  s.maps.forEach(m => (mapsBy[m['案件名']] = mapsBy[m['案件名']] || []).push(m));
+  const rorder = c => ({ A: 0, B: 1, C: 2 }[c['ランク']] ?? 3);
+  const names = s.cases.slice().sort((a, b) => rorder(a) - rorder(b)).map(c => c['案件名']).concat(mapsBy['対象外'] ? ['対象外'] : []);
+  $('tCases').innerHTML = '<tr><th>ランク</th><th>案件名</th><th>担当</th><th>状態</th><th class="num">月予算</th><th class="num">目標CPA</th><th class="num">手数料（方式・料率／担当が入力）</th><th>紐付け</th><th></th></tr>' +
+    names.map(n => {
+      const c = s.cases.find(x => x['案件名'] === n) || { '案件名': n };
+      const rv = c['手数料率(%)'] === undefined ? '' : c['手数料率(%)'];
+      const mode = c['手数料方式'] === '内掛け' ? '内掛け' : '外掛け';
+      const rate = n === '対象外' ? '' : `<div class="rate"><select class="fee-mode" data-feemode="${esc(n)}" title="外掛け: 媒体費÷(1−料率) ／ 内掛け: 媒体費×(1+料率)（ATOMと同じ定義）">${['外掛け', '内掛け'].map(x => `<option ${mode === x ? 'selected' : ''}>${x}</option>`).join('')}</select><input type="number" step="0.1" min="0" max="100" data-rate="${esc(n)}" value="${esc(rv)}" placeholder="未入力">%
+        <label class="inline" title="管理者が社内決定の料率と照合済み"><input type="checkbox" data-approve="${esc(n)}" ${c['料率確定'] ? 'checked' : ''} ${rv === '' ? 'disabled' : ''}> 確定</label></div>`;
+      const est = n === '対象外' ? '' : `<div class="meta">${c['料率入力者'] ? esc(c['料率入力者']) + ' ' + esc(String(c['料率入力日時']).slice(5, 16)) : ''}${c['ATOM推定料率(%)'] !== '' && c['ATOM推定料率(%)'] !== undefined ? ' ／ ATOM参考 ' + esc(c['ATOM推定料率(%)']) + '%' : ''}</div>`;
+      const maps = (mapsBy[n] || []).map(m => `<div><span class="badge b-mute">${esc(s.media[m['媒体']] || m['媒体'])}</span>${esc(m['アカウント名'] || m['アカウントID'])} <span class="meta">${esc(condText(m))} ／ CV: ${esc(cvText(m))}</span> <a href="#" data-map="${esc(m['ID'])}">編集</a></div>`).join('') || '<span class="badge b-bad">紐付けなし</span>';
+      const rsel = n === '対象外' ? '' : `<select class="rank-sel rank-${RANKS.includes(c['ランク']) ? c['ランク'] : '未設定'}" data-rankof="${esc(n)}">${['', ...RANKS].map(x => `<option value="${x}" ${(c['ランク'] || '') === x ? 'selected' : ''}>${x || '-'}</option>`).join('')}</select>`;
+      return `<tr><td>${rsel}</td><td>${esc(n)}</td><td>${esc(c['担当'] || '')}</td><td>${esc(c['状態'] || '')}</td>
+        <td class="num">${yen(c['月予算(Fee込み)'])}</td><td class="num">${yen(c['目標CPA'])}</td><td class="num">${rate}${est}</td>
+        <td style="white-space:normal;min-width:320px">${maps}</td>
+        <td>${n === '対象外' ? '' : `<button class="btn small" data-case="${esc(n)}">編集</button> `}<button class="btn small" data-addmap="${esc(n)}">＋紐付け</button></td></tr>`;
+    }).join('');
+  $('tCases').querySelectorAll('[data-rankof]').forEach(i => i.onchange = async () => {
+    try { await api('api_updateCase', i.dataset.rankof, 'ランク', i.value); toast('「' + i.dataset.rankof + '」を' + (i.value || '未設定') + 'ランクにしました'); await loadSettings(); await loadDash($('ym').value); }
+    catch (e) { fail(e); }
+  });
+  $('tCases').querySelectorAll('[data-feemode]').forEach(i => i.onchange = async () => {
+    try {
+      await api('api_updateCase', i.dataset.feemode, '手数料方式', i.value, whoName());
+      toast('「' + i.dataset.feemode + '」を' + i.value + 'にしました（管理者の確定待ち）');
+      await loadSettings();
+    } catch (e) { fail(e); }
+  });
+  $('tCases').querySelectorAll('[data-rate]').forEach(i => i.onchange = async () => {
+    try {
+      await api('api_saveRate', i.dataset.rate, i.value, whoName());
+      toast('「' + i.dataset.rate + '」の手数料率を ' + (i.value === '' ? '未入力' : i.value + '%') + ' にしました（管理者の確定待ち）');
+      await loadSettings();
+    } catch (e) { fail(e); }
+  });
+  $('tCases').querySelectorAll('[data-approve]').forEach(i => i.onchange = async () => {
+    try { await api('api_approveRate', i.dataset.approve, i.checked); toast(i.checked ? '確定しました' : '確定を外しました'); await loadSettings(); }
+    catch (e) { i.checked = !i.checked; fail(e); }
+  });
+  $('tCases').querySelectorAll('[data-case]').forEach(b => b.onclick = () => openCase(s.cases.find(c => c['案件名'] === b.dataset.case)));
+  $('tCases').querySelectorAll('[data-addmap]').forEach(b => b.onclick = () => openMapping({ '案件名': b.dataset.addmap }));
+  $('tCases').querySelectorAll('[data-map]').forEach(a => a.onclick = e => { e.preventDefault(); openMapping(s.maps.find(m => m['ID'] === a.dataset.map)); });
+
+  // アカウント
+  $('tAccounts').innerHTML = '<tr><th>媒体</th><th>アカウント</th><th>状態</th><th class="num">期間内消化(Fee抜き)</th><th>登録</th><th></th></tr>' +
+    s.accounts.map((a, i) => `<tr><td>${esc(s.media[a['媒体']] || a['媒体'])}</td><td>${esc(a['アカウント名'])} <span class="meta">${esc(a['アカウントID'])}</span></td><td>${esc(a['状態'])}</td>
+      <td class="num">${yen(a['期間内消化(Fee抜き)'])}</td><td>${a['登録済'] ? '<span class="badge b-good">紐付け済</span>' : (a['期間内消化(Fee抜き)'] > 0 ? '<span class="badge b-bad">未登録・消化あり</span>' : '<span class="badge b-mute">未登録</span>')}</td>
+      <td><button class="btn small" data-acc="${i}">案件に紐付け</button></td></tr>`).join('');
+  $('tAccounts').querySelectorAll('[data-acc]').forEach(b => b.onclick = () => {
+    const a = s.accounts[b.dataset.acc];
+    openMapping({ '媒体': a['媒体'], 'アカウントID': a['アカウントID'], 'アカウント名': a['アカウント名'] });
+  });
+}
+
+function openCase(c) {
+  const isNew = !c; c = c || { '状態': '配信中' };
+  const f = (k, type = 'text', hint = '') => `<label>${k}</label><input name="${k}" type="${type}" value="${esc(c[k] ?? '')}">${hint ? `<div class="hint">${hint}</div>` : ''}`;
+  showModal(`<h2>${isNew ? '案件を追加' : '案件を編集'}</h2>
+    <form class="form" id="caseForm">
+      ${f('案件名', 'text', '旧デイリー進捗に書き込む場合はB列と同じ表記に')}
+      <label>ランク</label><select name="ランク">${['', 'A', 'B', 'C'].map(x => `<option ${c['ランク'] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      ${f('担当')}
+      <label>状態</label><select name="状態">${['配信中', '準備中', '停止中'].map(x => `<option ${c['状態'] === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      ${f('月予算(Fee込み)', 'number')}
+      <label>休止曜日</label><div style="color:var(--text)">${[...'月火水木金土日'].map(d => `<label style="display:inline-block;margin-right:10px;color:var(--text)"><input type="checkbox" name="休止曜日" value="${d}" ${String(c['休止曜日'] || '').includes(d) ? 'checked' : ''}> ${d}</label>`).join('')}</div>
+      <div class="hint">毎週止める曜日（例：土日休み）。祝日や年末年始など個別の日は下のカレンダーで</div>
+      <label>稼働日カレンダー</label><div id="wcal"></div>
+      <div class="hint">日付をクリックで「稼働 ⇄ 休み」を切り替え。出稿期間が決まっている案件は「出稿期間を選ぶ」→ 開始日 → 終了日 の順にクリック。日額利用目安・着地予想は稼働日だけで計算します</div>
+      ${f('目標CPA', 'number')}
+      <label>手数料方式</label><select name="手数料方式">${['外掛け', '内掛け'].map(x => `<option ${(c['手数料方式'] || '外掛け') === x ? 'selected' : ''}>${x}</option>`).join('')}</select>
+      <div class="hint">ATOMと同じ定義。外掛け：費用＝媒体費÷(1−料率) ／ 内掛け：費用＝媒体費×(1＋料率)</div>
+      ${f('手数料率(%)', 'number', '担当が入力。料率や方式を変更すると管理者の確定が外れます')}
+      ${f('ATOM費用参照', 'text', '照合用。スプレッドシートID|シート名!セル（旧IMPORTRANGEの参照先）')}
+      <label>CVの数え方</label><select name="CV取得元">${['媒体', 'スプレッドシート'].map(x => `<option ${(c['CV取得元'] || '媒体') === x ? 'selected' : ''} value="${x}">${x === '媒体' ? '媒体のCV（紐付けで選んだCV）' : 'スプレッドシートのセル（実際の問い合わせ数など）'}</option>`).join('')}</select>
+      ${f('CVシートURL', 'text', '「スプレッドシートのセル」のとき。ad@exkey.jp が閲覧できること')}
+      ${f('CVセル', 'text', '例：{yyyy}/{MM}!I2 → 今月なら 2026/10!I2 を読む（{yyyy}{MM}{M}は毎月自動で置き換え）。毎朝の更新で取得')}
+      <label>オフラインKPI</label><label style="color:var(--text)"><input type="checkbox" name="オフライン対象外" ${c['オフライン対象外'] === true || String(c['オフライン対象外']).toUpperCase() === 'TRUE' ? 'checked' : ''}> 追わない（表のオフライン欄を塗りつぶす）</label>
+      <label>デイリー進捗に書込</label><label style="color:var(--text)"><input type="checkbox" name="デイリー進捗に書込" ${c['デイリー進捗に書込'] ? 'checked' : ''}> 移行期間中、旧スプレッドシートにも書き込む</label>
+      ${f('備考')}
+    </form>
+    <div class="row-actions">
+      ${isNew ? '' : '<button class="btn" id="delCase" style="margin-right:auto;color:var(--bad)">削除</button>'}
+      <button class="btn" onclick="closeModal()">キャンセル</button><button class="btn primary" id="saveCase">保存</button></div>`);
+  const cal = workCalendar($('wcal'), c, () => [...$('caseForm').querySelectorAll('[name="休止曜日"]:checked')].map(i => i.value).join(''));
+  $('caseForm').querySelectorAll('[name="休止曜日"]').forEach(i => i.onchange = () => cal.render());
+  $('saveCase').onclick = async () => {
+    const fd = new FormData($('caseForm')); const o = {};
+    for (const [k, v] of fd.entries()) o[k] = v;
+    ['月予算(Fee込み)', '目標CPA', '手数料率(%)'].forEach(k => o[k] = o[k] === '' || o[k] === undefined ? '' : Number(o[k]));
+    o['休止曜日'] = fd.getAll('休止曜日').join('');
+    Object.assign(o, cal.value());
+    o['デイリー進捗に書込'] = !!fd.get('デイリー進捗に書込');
+    o['オフライン対象外'] = !!fd.get('オフライン対象外');
+    o['ATOM推定料率(%)'] = c['ATOM推定料率(%)'] ?? '';
+    o['料率確定'] = !!c['料率確定'];
+    await saveThen('api_saveCase', o, isNew ? '' : c['案件名'], whoName());
+  };
+  if (!isNew) $('delCase').onclick = async () => { if (confirm('「' + c['案件名'] + '」を削除しますか？（紐付けは残ります）')) await saveThen('api_deleteCase', c['案件名']); };
+}
+
+/* ===== 稼働日カレンダー（案件の編集）=====
+ * 状態はサーバーと同じ考え方：出稿期間（稼働開始日〜稼働終了日）→ 休止日 → 臨時稼働日 → 休止曜日。
+ * 休止曜日の日をクリックすると臨時稼働日、それ以外の日をクリックすると休止日になる（もう一度押すと戻る） */
+const WEEK = '日月火水木金土';
+function dKey(y, m, d) { return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0'); }
+function toKey(v) { const m = String(v ?? '').trim().match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/); return m ? dKey(m[1], +m[2], +m[3]) : ''; }
+function keyList(v) { return String(v || '').split(/[,、\s]+/).map(toKey).filter(Boolean); }
+function workCalendar(el, c, offWeek) {
+  const today = new Date(), todayKey = dKey(today.getFullYear(), today.getMonth() + 1, today.getDate());
+  const oldDay = v => { const n = Number(v); return !toKey(v) && v !== '' && n >= 1 && n <= 31 ? n : 0; }; // 旧形式「毎月◯日」
+  const st = {
+    start: toKey(c['稼働開始日']) || oldDay(c['稼働開始日']) || '', end: toKey(c['稼働終了日']) || oldDay(c['稼働終了日']) || '',
+    off: new Set(keyList(c['休止日'])), on: new Set(keyList(c['臨時稼働日'])),
+    y: today.getFullYear(), m: today.getMonth() + 1, mode: 'toggle', pick: '',
+  };
+  const ruleOff = (y, m, d) => offWeek().includes(WEEK[new Date(y, m - 1, d).getDay()]);
+  const inPeriod = (y, m, d) => {
+    const k = dKey(y, m, d), s = st.start, e = st.end;
+    if (s && (typeof s === 'number' ? d < s : k < s)) return false;
+    if (e && (typeof e === 'number' ? d > e : k > e)) return false;
+    return true;
+  };
+  const isWork = (y, m, d) => {
+    if (!inPeriod(y, m, d)) return false;
+    const k = dKey(y, m, d);
+    if (st.off.has(k)) return false;
+    if (st.on.has(k)) return true;
+    return !ruleOff(y, m, d);
+  };
+  const md = k => +k.slice(5, 7) + '/' + +k.slice(8);
+  const periodText = () => {
+    const f = v => typeof v === 'number' ? '毎月' + v + '日' : v ? md(v) : '';
+    return st.start || st.end ? f(st.start) + ' 〜 ' + (f(st.end) || '') : '指定なし（毎日）';
+  };
+  const month = (y, m) => {
+    const first = new Date(y, m - 1, 1).getDay(), days = new Date(y, m, 0).getDate();
+    let work = 0, rest = 0, cells = '';
+    for (let i = 0; i < first; i++) cells += '<span></span>';
+    for (let d = 1; d <= days; d++) {
+      const k = dKey(y, m, d), w = isWork(y, m, d), inP = inPeriod(y, m, d);
+      if (w) { work++; if (k >= todayKey) rest++; }
+      const cls = ['wd', w ? 'on' : inP ? 'off' : 'out', k === todayKey ? 'today' : '', k < todayKey ? 'past' : '', st.pick === k ? 'pick' : '', (st.off.has(k) || st.on.has(k)) ? 'ex' : ''].join(' ');
+      const tip = !inP ? '出稿期間外' : w ? (st.on.has(k) ? '稼働（臨時）' : '稼働') : (st.off.has(k) ? '休み（個別）' : '休み（休止曜日）');
+      cells += `<button type="button" class="${cls}" data-k="${k}" title="${md(k)} ${tip}">${d}</button>`;
+    }
+    const isCur = y === today.getFullYear() && m === today.getMonth() + 1;
+    return `<div class="wmon"><div class="wmon-h">${y}年${m}月 <span class="meta">稼働 ${work}日${isCur ? `（今日から ${rest}日）` : ''}</span></div>
+      <div class="wgrid">${[...WEEK].map((w, i) => `<span class="wh${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}">${w}</span>`).join('')}${cells}</div></div>`;
+  };
+  const render = () => {
+    const n = st.m === 12 ? [st.y + 1, 1] : [st.y, st.m + 1];
+    el.innerHTML = `<div class="wcal">
+      <div class="wcal-tools">
+        <button type="button" class="btn small" data-nav="-1">‹</button><button type="button" class="btn small" data-nav="1">›</button>
+        <label class="inline"><input type="radio" name="wmode" value="toggle" ${st.mode === 'toggle' ? 'checked' : ''}> 稼働/休みを切替</label>
+        <label class="inline"><input type="radio" name="wmode" value="period" ${st.mode === 'period' ? 'checked' : ''}> 出稿期間を選ぶ</label>
+      </div>
+      <div class="wmons">${month(st.y, st.m)}${month(n[0], n[1])}</div>
+      <div class="meta">出稿期間：<b style="color:var(--text)">${periodText()}</b>${st.start || st.end ? ' <a href="#" data-clear="period">期間を解除</a>' : ''}
+        ${st.mode === 'period' ? (st.pick ? ` ／ 開始 ${md(st.pick)} → 終了日をクリック（終了なしは同じ日をもう一度）` : ' ／ 開始日をクリック') : ''}
+        ${st.off.size || st.on.size ? ` ／ 個別設定 ${st.off.size + st.on.size}日 <a href="#" data-clear="days">個別設定をすべて解除</a>` : ''}</div>
+      <div class="wlegend meta"><span class="wd on">稼</span>稼働 <span class="wd off">休</span>休み <span class="wd out">外</span>出稿期間外 <span class="wd on ex">●</span>個別に変更した日</div>
+    </div>`;
+    el.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { const t = new Date(st.y, st.m - 1 + Number(b.dataset.nav), 1); st.y = t.getFullYear(); st.m = t.getMonth() + 1; render(); });
+    el.querySelectorAll('[name="wmode"]').forEach(r => r.onchange = () => { st.mode = r.value; st.pick = ''; render(); });
+    el.querySelectorAll('[data-clear]').forEach(a => a.onclick = e => { e.preventDefault(); if (a.dataset.clear === 'period') st.start = st.end = ''; else { st.off.clear(); st.on.clear(); } render(); });
+    el.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => click(b.dataset.k));
+  };
+  const click = k => {
+    const [y, m, d] = k.split('-').map(Number);
+    if (st.mode === 'period') {
+      if (!st.pick) { st.pick = k; render(); return; }
+      const a = st.pick < k ? st.pick : k, b = st.pick < k ? k : st.pick;
+      st.start = a; st.end = st.pick === k ? '' : b; st.pick = ''; st.mode = 'toggle';
+      render(); return;
+    }
+    if (!inPeriod(y, m, d)) { toast('出稿期間外の日です。期間を変えるときは「出稿期間を選ぶ」から'); return; }
+    const r = ruleOff(y, m, d);
+    if (isWork(y, m, d)) { if (r) st.on.delete(k); else st.off.add(k); }
+    else { if (r) st.on.add(k); else st.off.delete(k); }
+    render();
+  };
+  render();
+  return {
+    render,
+    value() {
+      // 休止曜日を変えて意味がなくなった個別設定（休止曜日でない日の臨時稼働、休止曜日の日の休止）は捨てる
+      const w = k => { const [y, m, d] = k.split('-').map(Number); return ruleOff(y, m, d); };
+      return {
+        '稼働開始日': st.start, '稼働終了日': st.end,
+        '休止日': [...st.off].filter(k => !w(k)).sort().join(','), '臨時稼働日': [...st.on].filter(w).sort().join(','),
+      };
+    },
+  };
+}
+
+function openMapping(m) {
+  const s = S.settings; m = Object.assign({}, m);
+  const caseOpts = s.cases.map(c => c['案件名']).concat(['対象外']);
+  const selCamp = new Set(String(m['キャンペーンID'] || '').split('|').map(x => x.trim()).filter(Boolean));
+  if (m._preCampaign) selCamp.add(String(m._preCampaign));
+  (m._preCampaigns || []).forEach(id => selCamp.add(String(id)));
+  const selCv = new Set(String(m['CV定義'] || '').split('|').map(x => x.trim()).filter(Boolean));
+  showModal(`<h2>${m['ID'] ? '紐付けを編集' : '紐付けを追加'}</h2>
+    <form class="form" id="mapForm" onsubmit="return false">
+      <label>案件</label><select name="案件名">${caseOpts.map(n => `<option ${n === m['案件名'] ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <div class="hint">「対象外」にするとテスト配信などを集計・アラートから外せます</div>
+      <label>媒体</label><select name="媒体" id="mMedia">${Object.keys(s.media).map(k => `<option value="${k}" ${k === m['媒体'] ? 'selected' : ''}>${s.media[k]}</option>`).join('')}</select>
+      <label>アカウント</label><select name="アカウントID" id="mAcc"></select>
+      <label>キャンペーン</label>
+      <div>
+        <label class="inline"><input type="radio" name="campMode" value="all" ${selCamp.size ? '' : 'checked'}> アカウント全体（今後追加されるキャンペーンも含む）</label>
+        <label class="inline"><input type="radio" name="campMode" value="pick" ${selCamp.size ? 'checked' : ''}> キャンペーンを選択（複数可）</label>
+        <div id="campBox" style="margin-top:6px">
+          <div class="picker-tools"><input id="campQ" placeholder="キャンペーン名で絞り込み"><label class="inline"><input type="checkbox" id="campActive"> 有効のみ</label><button type="button" class="btn small" id="campAll">表示中を全選択</button><button type="button" class="btn small" id="campNone">解除</button><span class="meta" id="campCount"></span></div>
+          <div class="cvlist" id="mCamp"></div>
+        </div>
+      </div>
+      <label>計測するCV</label>
+      <div>
+        <div class="picker-tools"><input id="cvQ" placeholder="CV名で絞り込み"><span class="meta" id="cvCount"></span></div>
+        <div class="cvlist" id="mCv"></div>
+        <div class="meta" style="margin-top:4px" id="cvHint"></div>
+      </div>
+    </form>
+    <div class="row-actions">
+      ${m['ID'] ? '<button class="btn" id="delMap" style="margin-right:auto;color:var(--bad)">削除</button>' : ''}
+      <button class="btn" onclick="closeModal()">キャンセル</button><button class="btn primary" id="saveMap">保存</button></div>`);
+
+  const media = () => $('mMedia').value, acc = () => $('mAcc').value;
+  const fillAcc = () => {
+    const accs = s.accounts.filter(a => a['媒体'] === media());
+    if (m['アカウントID'] && media() === m['媒体'] && !accs.some(a => a['アカウントID'] === String(m['アカウントID']))) accs.unshift({ 'アカウントID': String(m['アカウントID']), 'アカウント名': m['アカウント名'] || '(一覧に無いID)' });
+    $('mAcc').innerHTML = accs.map(a => `<option value="${esc(a['アカウントID'])}" ${String(a['アカウントID']) === String(m['アカウントID']) ? 'selected' : ''}>${esc(a['アカウント名'])}（${esc(a['アカウントID'])}）${a['期間内消化(Fee抜き)'] ? ' ' + yen(a['期間内消化(Fee抜き)']) : ''}</option>`).join('');
+    fillCamp(); fillCv();
+  };
+  // --- キャンペーン ---
+  const camps = () => s.campaigns.filter(c => c['媒体'] === media() && String(c['アカウントID']) === acc());
+  const fillCamp = () => {
+    const pick = document.querySelector('[name=campMode]:checked').value === 'pick';
+    $('campBox').style.display = pick ? '' : 'none';
+    const q = $('campQ').value.trim(), act = $('campActive').checked;
+    const list = camps();
+    selCamp.forEach(id => { if (!list.some(c => String(c['キャンペーンID']) === id)) list.push({ 'キャンペーンID': id, 'キャンペーン名': (m['キャンペーン名'] || '').split('|')[[...selCamp].indexOf(id)] || id, '状態': '一覧に無い' }); });
+    const shown = list.filter(c => (!q || String(c['キャンペーン名']).includes(q)) && (!act || c['状態'] === '有効' || selCamp.has(String(c['キャンペーンID']))));
+    $('mCamp').innerHTML = shown.map(c => {
+      const id = String(c['キャンペーンID']);
+      const other = String(c['紐付け先'] || '').split('・').filter(n => n && n !== m['案件名']);
+      return `<label><input type="checkbox" data-camp="${esc(id)}" ${selCamp.has(id) ? 'checked' : ''}> ${esc(c['キャンペーン名'])}
+        <span class="meta">${esc(c['状態'] || '')}${c['期間内消化(Fee抜き)'] ? ' ／ ' + yen(c['期間内消化(Fee抜き)']) : ''}</span>
+        ${other.length ? `<span class="badge b-warn">→ ${esc(other.join('・'))}</span>` : ''}</label>`;
+    }).join('') || '<div class="meta">キャンペーンがありません（初回は「今すぐ更新」で取得）</div>';
+    $('mCamp').querySelectorAll('[data-camp]').forEach(i => i.onchange = () => { i.checked ? selCamp.add(i.dataset.camp) : selCamp.delete(i.dataset.camp); count(); });
+    count();
+  };
+  const count = () => $('campCount').textContent = selCamp.size + '件選択中';
+  $('campAll').onclick = () => { $('mCamp').querySelectorAll('[data-camp]').forEach(i => { i.checked = true; selCamp.add(i.dataset.camp); }); count(); };
+  $('campNone').onclick = () => { selCamp.clear(); fillCamp(); };
+  document.querySelectorAll('[name=campMode]').forEach(r => r.onchange = fillCamp);
+  $('campQ').oninput = fillCamp; $('campActive').onchange = fillCamp;
+
+  // --- CV ---
+  const fillCv = () => {
+    const q = $('cvQ').value.trim();
+    const defs = s.cvDefs.filter(d => d['媒体'] === media() && String(d['アカウントID']) === acc());
+    selCv.forEach(k => { if (!defs.some(d => d['CVキー'] === k)) defs.push({ 'CVキー': k, '表示名': k, '種別': 'アカウントに見つからない', '当月件数': 0 }); });
+    const groups = {};
+    defs.filter(d => !q || String(d['表示名']).includes(q) || String(d['CVキー']).includes(q))
+      .forEach(d => (groups[d['種別'] || 'その他'] = groups[d['種別'] || 'その他'] || []).push(d));
+    const other = media() === 'META' ? 'その他（クリック・エンゲージメント等）' : 'その他（計測実績のみ）';
+    if (groups['計測実績のみ']) { groups[other] = groups['計測実績のみ']; delete groups['計測実績のみ']; }
+    const order = g => g === '媒体の結果' ? -1 : g === other ? 9 : /リード|コンバージョン|メイン/.test(g) ? 0 : 1;
+    $('mCv').innerHTML = Object.keys(groups).sort((a, b) => order(a) - order(b)).map(g => `<div class="grp">${esc(g)}</div>` + groups[g].map(d => String(d['状態']).indexOf('要') === 0 ? `
+      <label style="color:var(--muted)"><input type="checkbox" disabled> ${esc(d['表示名'])}
+        <span class="badge b-warn">個別に数えるにはイベントマネージャーでこのイベントのカスタムコンバージョンを作成</span></label>` : `
+      <label><input type="checkbox" data-cv="${esc(d['CVキー'])}" ${selCv.has(d['CVキー']) ? 'checked' : ''}> ${esc(d['表示名'])}
+        <span class="meta">今月 ${num(d['当月件数'], 1)}件${d['状態'] && d['状態'] !== '有効' ? ' ／ ' + esc(d['状態']) : ''}${d['表示名'] !== d['CVキー'] ? ' ／ ' + esc(d['CVキー']) : ''}</span></label>`).join('')).join('')
+      || '<div class="meta">計測可能なCVがまだ取得されていません（初回は「今すぐ更新」で取得）</div>';
+    $('mCv').querySelectorAll('[data-cv]').forEach(i => i.onchange = () => { i.checked ? selCv.add(i.dataset.cv) : selCv.delete(i.dataset.cv); cvInfo(); });
+    cvInfo();
+  };
+  const cvInfo = () => {
+    $('cvCount').textContent = selCv.size + '件選択中';
+    $('cvHint').textContent = selCv.size ? '選んだCVの合計を、この案件のCVとして数えます'
+      : media() === 'META' ? 'Metaは計測するCVを1つ以上選んでください' : '未選択の場合は、媒体の標準「コンバージョン」列（メインのCV）を数えます';
+  };
+  $('cvQ').oninput = fillCv;
+  $('mMedia').onchange = () => { selCamp.clear(); selCv.clear(); fillAcc(); };
+  $('mAcc').onchange = () => { selCamp.clear(); selCv.clear(); fillCamp(); fillCv(); };
+  fillAcc();
+
+  $('saveMap').onclick = async () => {
+    const fd = new FormData($('mapForm'));
+    const pick = fd.get('campMode') === 'pick';
+    if (pick && !selCamp.size) return toast('キャンペーンを1つ以上選んでください');
+    if (media() === 'META' && !selCv.size && fd.get('案件名') !== '対象外') return toast('Metaは計測するCVを選んでください');
+    const all = camps();
+    const ids = pick ? [...selCamp] : [];
+    const acct = s.accounts.find(a => a['媒体'] === media() && String(a['アカウントID']) === acc());
+    await saveThen('api_saveMapping', {
+      'ID': m['ID'] || '', '案件名': fd.get('案件名'), '媒体': media(), 'アカウントID': acc(),
+      'アカウント名': acct ? acct['アカウント名'] : (m['アカウント名'] || ''),
+      'キャンペーンID': ids.join('|'),
+      'キャンペーン名': ids.map(id => (all.find(c => String(c['キャンペーンID']) === id) || {})['キャンペーン名'] || id).join('|'),
+      'CV定義': [...selCv].join('|'),
+    });
+  };
+  if (m['ID']) $('delMap').onclick = async () => { if (confirm('この紐付けを削除しますか？')) await saveThen('api_deleteMapping', m['ID']); };
+}
+
+function whoName() {
+  if (S.settings && S.settings.me) return '';
+  let n = ''; try { n = localStorage.getItem('apw_who') || ''; } catch (e) {}
+  if (!n) { n = prompt('入力者の名前を入力してください（記録用・初回のみ）') || ''; try { localStorage.setItem('apw_who', n); } catch (e) {} }
+  return n;
+}
+
+async function saveThen(fn, ...args) {
+  try {
+    await api(fn, ...args);
+    closeModal(); toast('保存しました。数字に反映しています…');
+    // 保存した設定（紐付け・CV・料率など）をすぐ進捗の数字に反映する
+    await api('api_reaggregate');
+    await loadSettings();
+    if (S.delivery) await loadDelivery();
+    await loadDash($('ym').value);
+    toast('保存して数字に反映しました');
+  } catch (e) { fail(e); }
+}
+
+$('addCase').onclick = () => openCase(null);
+$('estimateFee').onclick = () => busy($('estimateFee'), async () => { const n = await api('api_estimateFees'); toast(n + '件の推定料率を更新しました'); await loadSettings(); });
+$('reagg').onclick = () => busy($('reagg'), async () => { const n = await api('api_reaggregate'); toast('集計しました（アラート' + n + '件）'); await loadDash($('ym').value); await loadSettings(); });
+// 今すぐ更新：裏で実行（取得→集計の2段階で5〜8分）し、終わるまで20秒ごとに確認。画面を閉じても更新は続く
+$('runNow').onclick = async () => {
+  const btn = $('runNow');
+  btn.disabled = true; btn.textContent = '更新中…';
+  try {
+    const r = await api('api_runNow');
+    toast(r.state === 'running' ? 'すでに更新中です。終わり次第表示します' : '更新を開始しました（5〜8分ほどかかります。画面を閉じても続きます）');
+    for (let i = 0; i < 42; i++) {
+      await new Promise(ok => setTimeout(ok, 20000));
+      const s = await api('api_runStatus');
+      if (s.done && s.done >= r.req) {
+        if (s.err) throw new Error(s.err);
+        await loadDash(); if (S.settings) await loadSettings(); if (S.delivery) await loadDelivery();
+        toast('更新しました');
+        return;
+      }
+    }
+    toast('まだ更新中です。しばらくしてから再読み込みしてください');
+  } catch (e) { fail(e); } finally { btn.disabled = false; btn.textContent = '今すぐ更新'; }
+};
+
+async function busy(btn, fn) { btn.disabled = true; try { await fn(); } catch (e) { fail(e); } finally { btn.disabled = false; } }
+/** オフラインKPIの設定（案件ごとに複数）。実績は手入力か、スプレッドシートのセルから毎朝取得 */
+function openOffline(name) {
+  const d = S.dash, opt = d.offlineOpt || { calc: [], unit: [], src: [] };
+  const prev = (d.offlinePrev || {})[name] || [];
+  const prevLabel = d.prevYm ? Number(String(d.prevYm).slice(5, 7)) + '月' : '前月';
+  let list = ((d.offline || {})[name] || []).map(o => { const p = prev.find(x => x.ID === o.ID) || {}; return Object.assign({}, o, { 前月手入力値: p['手入力値'] ?? '', 前月回収予定日: p['回収予定日'] || '' }); });
+  const others = d.rows.map(r => r['案件名']).filter(n => n !== name);
+  if (!list.length) list.push({ KPI名: '', 計算: opt.calc[0], 単位: '件', 目標: '', 実績の入れ方: '手入力', 手入力値: '', 参照シート: '', 参照セル: '', 補足: '' });
+  const sel = (k, arr, v) => `<select data-f="${k}">${arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
+  const draw = () => {
+    showModal(`<h2>オフラインKPI — ${esc(name)} <span class="meta">${esc(d.ym)}</span></h2>
+      <p class="meta">オフラインの成果は翌月に確定することが多いので、${prevLabel}の実績もここで入れられます（表では当月の右に並びます）。「CPA（費用÷件数）」は件数を入れると、この案件の費用(Fee込み・共有する案件があればその合計)から単価を計算します。セル参照は保存時と毎朝自動で取得します（参照先のシートは ad@exkey.jp に閲覧共有してください）。</p>
+      <div class="offhead"><div>KPI名</div><div>単位</div><div>計算</div><div>目標</div><div>実績の入れ方</div><div>実績（手入力）</div><div></div></div>
+      ${list.map((o, i) => `<div class="offrow" data-i="${i}">
+        <input data-f="KPI名" value="${esc(o['KPI名'])}" placeholder="例：アポCPA">
+        ${sel('単位', opt.unit, o['単位'])}
+        ${sel('計算', opt.calc, o['計算'])}
+        <input data-f="目標" type="number" step="any" value="${esc(o['目標'])}" placeholder="目標">
+        ${sel('実績の入れ方', opt.src, o['実績の入れ方'])}
+        ${o['実績の入れ方'] === 'セル参照'
+          ? `<div class="meta">取得値：<b>${o['取得値'] === '' || o['取得値'] === undefined ? '-' : esc(o['取得値'])}</b> ${esc(o['取得日時'] || '')}${o['取得メモ'] ? `<br><span class="ng">${esc(o['取得メモ'])}</span>` : ''}</div>`
+          : `<input data-f="手入力値" type="number" step="any" value="${esc(o['手入力値'])}" placeholder="${o['計算'] === opt.calc[2] ? '件数' : '実績'}">`}
+        <button class="btn small" data-del="${i}" title="削除">×</button>
+        <div class="sub">
+          ${o['実績の入れ方'] === 'セル参照' ? `<input data-f="参照セル" value="${esc(o['参照セル'])}" placeholder="セル（例：シート1!B3）"><input data-f="参照シート" value="${esc(o['参照シート'])}" placeholder="スプレッドシートのURL">` : '<div></div><div></div>'}
+          <input data-f="補足" value="${esc(o['補足'])}" placeholder="補足（任意）">
+        </div>
+        <div class="sub2">
+          <label class="meta">オフラインデータ確認頻度<input data-f="確認頻度" value="${esc(o['確認頻度'] || '')}" placeholder="例：週次 月曜／月次／隔週"></label>
+          <label class="meta">${prevLabel}の実績（手入力・${o['計算'] === opt.calc[2] ? '件数' : '実績'}）<input data-f="前月手入力値" type="number" step="any" value="${esc(o['前月手入力値'] ?? '')}"></label>
+          <label class="meta">${prevLabel}分を先方から回収する予定日<input data-f="前月回収予定日" type="date" value="${esc(o['前月回収予定日'] || '')}"></label>
+          <label class="meta">同じKPIを共有する案件（同じ法人の複数案件のように1つの目標・実績をまとめる。Ctrl/⌘で複数選択）
+            <select multiple size="3" data-f="対象案件">${others.map(n => `<option ${(o['対象案件'] || []).indexOf(n) >= 0 ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+        </div>
+      </div>`).join('')}
+      <div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="offAdd">＋ KPIを追加</button><span class="spacer"></span>
+      <button class="btn" onclick="closeModal()">キャンセル</button><button class="btn primary" id="offSave">保存</button></div>`);
+    const collect = () => $('modal').querySelectorAll('.offrow').forEach(row => {
+      const o = list[Number(row.dataset.i)];
+      row.querySelectorAll('[data-f]').forEach(el => (o[el.dataset.f] = el.multiple ? [...el.selectedOptions].map(x => x.value) : el.value));
+    });
+    $('modal').querySelectorAll('select[data-f="実績の入れ方"], select[data-f="計算"]').forEach(el => el.onchange = () => { collect(); draw(); });
+    $('modal').querySelectorAll('[data-del]').forEach(b => b.onclick = () => { collect(); list.splice(Number(b.dataset.del), 1); draw(); });
+    $('offAdd').onclick = () => { collect(); list.push({ KPI名: '', 計算: opt.calc[0], 単位: '件', 目標: '', 実績の入れ方: '手入力', 手入力値: '', 参照シート: '', 参照セル: '', 補足: '' }); draw(); };
+    $('offSave').onclick = async () => {
+      collect();
+      $('offSave').disabled = true;
+      try {
+        const errs = await api('api_saveOffline', name, d.ym, list);
+        toast(errs && errs.length ? '保存しました（取得エラー：' + errs.join(' / ') + '）' : '保存しました');
+        closeModal();
+        loadDash(d.ym);
+      } catch (e) { fail(e); $('offSave').disabled = false; }
+    };
+  };
+  draw();
+}
+
+function showModal(html) { $('modal').innerHTML = html; $('modalBg').classList.add('on'); }
+function closeModal() { $('modalBg').classList.remove('on'); if (S.chart) { S.chart.destroy(); S.chart = null; } }
+$('modalBg').onclick = e => { if (e.target === $('modalBg')) closeModal(); };
+
+loadDash();
+</script>
+</body>
+</html>
