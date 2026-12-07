@@ -332,7 +332,13 @@ async function loadDash(ym) {
     $('ym').innerHTML = (d.yms.length ? d.yms : [d.ym]).map(y => `<option value="${y}" ${y === d.ym ? 'selected' : ''}>${ymLabel(y)}</option>`).join('');
     $('ymNote').textContent = d.rows.some(r => r['未集計'])
       ? Number(d.ym.slice(5, 7)) + '月はまだ集計前です（案件と予算のみ表示。' + Number(d.ym.slice(5, 7)) + '/1朝の自動更新から数字が入ります）' : '';
-    $('lastRun').textContent = d.lastRun ? '最終更新 ' + new Date(d.lastRun).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) : '未実行';
+    const fmtRun = t => new Date(t).toLocaleString('ja-JP', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    // 媒体ごとの最終取得。1日以上止まっている媒体は赤字（最終更新だけだと止まった媒体に気づけないため）
+    const media = Object.entries(d.mediaOk || {}).map(([k, t]) => {
+      const stale = !t || Date.now() - new Date(t).getTime() > 26 * 3600e3;
+      return `<span style="${stale ? 'color:var(--bad);font-weight:600' : ''}">${k} ${t ? fmtRun(t) : '未取得'}${stale ? '（止まっています）' : ''}</span>`;
+    }).join('・');
+    $('lastRun').innerHTML = (d.lastRun ? '最終更新 ' + fmtRun(d.lastRun) : '未実行') + (media ? '（' + media + '）' : '');
     const owners = [...new Set(d.rows.map(r => r['担当']).filter(Boolean))];
     keepOptions('fOwner', '担当：全員', owners);
     renderAlerts();
