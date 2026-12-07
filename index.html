@@ -34,6 +34,8 @@
   .tile .k { color: var(--muted); font-size: 12px; }
   .tile .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .tile.alert .v { color: var(--bad); }
+  .offaddm, .offx { font-weight: 600; text-decoration: none; margin-left: 4px; }
+  .offx { color: var(--bad); }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
@@ -262,6 +264,43 @@
 
 <script>
 const S = { dash: null, settings: null, sort: { key: '並び順', dir: 1 }, chart: null };
+// オフラインの「＋月」で追加した過去の月（ブラウザに記憶）と、その月のデータ
+S.offExtra = (() => { try { return JSON.parse(localStorage.getItem('offExtraYms') || '[]'); } catch (e) { return []; } })();
+S.offExtraData = {};
+const saveOffExtra = () => { try { localStorage.setItem('offExtraYms', JSON.stringify(S.offExtra)); } catch (e) {} };
+/** 「＋月」で追加した月のオフライン実績を読み込む（未取得の月だけ） */
+function loadOffExtras() {
+  S.offExtra.filter(y => !S.offExtraData[y]).forEach(y => {
+    S.offExtraData[y] = { loading: true };
+    api('api_offlineMonth', y).then(x => { S.offExtraData[y] = x; renderDash(); })
+      .catch(e => { S.offExtraData[y] = { error: e.message || String(e) }; renderDash(); });
+  });
+}
+/** 過去月のオフライン列のグループ：前月（回収予定つき）・前々月は標準、それより前は「＋月」で追加した月 */
+function pastOffMonths(d) {
+  const lab = y => (String(y).slice(0, 4) !== String(d.ym).slice(0, 4) ? String(y).slice(0, 4) + '年' : '') + Number(String(y).slice(5, 7)) + '月';
+  const out = [];
+  if (d.prevYm) out.push({ ym: d.prevYm, key: 'offp', data: d.offlinePrev || {}, label: '前月 ' + lab(d.prevYm), due: true });
+  if (d.prev2Ym) out.push({ ym: d.prev2Ym, key: 'offq', data: d.offlinePrev2 || {}, label: '前々月 ' + lab(d.prev2Ym) });
+  S.offExtra.filter(y => y !== d.ym && !out.some(o => o.ym === y)).sort().reverse().forEach(y => {
+    const x = S.offExtraData[y] || {};
+    out.push({ ym: y, key: 'offx' + y.replace('-', ''), data: x.offline || null, err: x.error || '', label: lab(y), removable: true });
+  });
+  return out;
+}
+function addOffMonth() {
+  const d = S.dash;
+  showModal(`<h3>オフラインの月を追加</h3><p class="meta">選んだ月の実績・目標・達成率を、表の右に並べます（このブラウザに記憶されます。列の見出しの×で外せます）。</p>
+    <input type="month" id="offAddYm" max="${esc(d.ym)}" value="${esc(prevYmJs(d.prev2Ym || d.ym))}" style="font-size:15px;padding:6px">
+    <div style="text-align:right;margin-top:14px"><button class="btn" onclick="closeModal()">キャンセル</button> <button class="btn primary" id="offAddOk">追加</button></div>`);
+  $('offAddOk').onclick = () => {
+    const y = $('offAddYm').value;
+    if (!/^\d{4}-\d{2}$/.test(y)) return;
+    if (S.offExtra.indexOf(y) < 0) S.offExtra.push(y);
+    saveOffExtra(); closeModal(); loadOffExtras(); renderDash();
+  };
+}
+const prevYmJs = y => { const a = Number(String(y).slice(0, 4)), m = Number(String(y).slice(5, 7)); return m === 1 ? (a - 1) + '-12' : a + '-' + String(m - 1).padStart(2, '0'); };
 const yen = v => (v === '' || v === null || v === undefined || isNaN(v)) ? '-' : '¥' + Math.round(v).toLocaleString('ja-JP');
 const num = (v, d = 0) => (v === '' || v === null || v === undefined || isNaN(v)) ? '-' : Number(v).toLocaleString('ja-JP', { maximumFractionDigits: d });
 const pct = v => (v === '' || v === null || isNaN(v)) ? '-' : Math.round(v * 100) + '%';
@@ -325,6 +364,8 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 async function loadDash(ym) {
   try {
     S.dash = await api('api_dashboard', ym || '');
+    S.offExtraData = {}; // 最新の数字で読み直す
+    loadOffExtras();
     if (!S.hidden) S.hidden = defaultHidden(isAdminView());
     const d = S.dash;
     const nowYm = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 7);
@@ -381,7 +422,7 @@ S.hidden = (() => { try { const v = localStorage.getItem('hiddenCols'); return v
 function renderColMenu() {
   const cols = S.colDefs || [];
   const grp = (g, label) => `<div class="cm-h">${label}</div>` + cols.filter(c => c.grp === g).map(c => `<label><input type="checkbox" data-col="${c.id}" ${S.hidden[c.id] ? '' : 'checked'}> ${esc(c.label.replace(/（.*?）/g, ''))}</label>`).join('');
-  $('colMenu').innerHTML = grp('on', 'オンライン') + grp('off', 'オフライン（当月）') + grp('offp', 'オフライン（前月）') + '<div class="cm-h"><a href="#" id="colAll">すべて表示</a>　<a href="#" id="colStd">標準に戻す</a>　<a href="#" id="colWho">アカウントを選び直す</a></div>';
+  $('colMenu').innerHTML = grp('on', 'オンライン') + grp('off', 'オフライン（当月）') + grp('offp', 'オフライン（前月）') + grp('offq', 'オフライン（前々月）') + '<div class="cm-h"><a href="#" id="colAll">すべて表示</a>　<a href="#" id="colStd">標準に戻す</a>　<a href="#" id="colWho">アカウントを選び直す</a></div>';
   $('colMenu').querySelectorAll('input[data-col]').forEach(cb => cb.onchange = () => {
     if (cb.checked) delete S.hidden[cb.dataset.col]; else S.hidden[cb.dataset.col] = 1;
     try { localStorage.setItem('hiddenCols', JSON.stringify(S.hidden)); } catch (e) {}
@@ -506,25 +547,28 @@ function renderDash() {
     { id: 'offa', label: '実績', num: 1, grp: 'off' },
     { id: 'offt', label: '目標', num: 1, grp: 'off' },
     { id: 'offr', label: '達成率', num: 1, grp: 'off' },
-    { id: 'offpa', label: '実績', num: 1, grp: 'offp' },
-    { id: 'offpt', label: '目標', num: 1, grp: 'offp' },
-    { id: 'offpr', label: '達成率', num: 1, grp: 'offp' },
-    { id: 'offpd', label: '回収予定', grp: 'offp' },
   ];
+  // 過去月（前月・前々月・「＋月」で追加した月）。id は前月が offpa…（従来どおり）、前々月が offqa…
+  const pastMonths = pastOffMonths(d);
+  pastMonths.forEach(pm => {
+    cols.push({ id: pm.key + 'a', label: '実績', num: 1, grp: pm.key, pm, kind: 'a' }, { id: pm.key + 't', label: '目標', num: 1, grp: pm.key, pm, kind: 't' },
+      { id: pm.key + 'r', label: '達成率', num: 1, grp: pm.key, pm, kind: 'r' });
+    if (pm.due) cols.push({ id: pm.key + 'd', label: '回収予定', grp: pm.key, pm, kind: 'd' });
+  });
   S.colDefs = cols;
   const vis = cols.filter(c => c.grp === 'fix' || !S.hidden[c.id]);
-  const visOn = vis.filter(c => c.grp === 'on'), visOff = vis.filter(c => c.grp === 'off'), visOffP = vis.filter(c => c.grp === 'offp');
-  const visAllOff = visOff.concat(visOffP);
+  const visOn = vis.filter(c => c.grp === 'on'), visOff = vis.filter(c => c.grp === 'off');
+  const visPast = pastMonths.map(pm => ({ pm, cols: vis.filter(c => c.grp === pm.key) }));
+  const visAllOff = visOff.concat(...visPast.map(g => g.cols));
   const NC = vis.length;
-  const offStart = c => c === visOff[0] || c === visOffP[0] ? ' off-start' : '';
-  const isOff = c => c.grp === 'off' || c.grp === 'offp';
+  const offStart = c => c === visOff[0] || visPast.some(g => g.cols[0] === c) ? ' off-start' : '';
+  const isOff = c => String(c.grp).slice(0, 3) === 'off';
   const th = (c, extra) => `<th class="${c.num ? 'num' : ''} ${c.cls || ''}${isOff(c) ? ' offh' + offStart(c) : ''}" ${c.key ? `data-k="${c.key}"` : ''} ${extra || ''}>${c.label}${c.key && S.sort.key === c.key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
-  const prevM = d.prevYm ? Number(String(d.prevYm).slice(5, 7)) + '月' : '前月';
   // 1段目：オンライン／オフラインの区分（ランク・案件名は2段ぶち抜き）。2段目：各項目
   const head = '<thead><tr class="h1">' + th(cols[0], 'rowspan="2"') + th(cols[1], 'rowspan="2"')
     + (visOn.length ? `<th colspan="${visOn.length}" class="grp-on">オンライン（媒体）${R ? ' <span class="meta">' + esc(S.range.label) + '</span>' : ''}</th>` : '')
-    + (visOff.length ? `<th colspan="${visOff.length}" class="grp-off off-start">オフライン（${Number(String(d.ym).slice(5, 7))}月）</th>` : '')
-    + (visOffP.length ? `<th colspan="${visOffP.length}" class="grp-off grp-offp off-start">オフライン（前月 ${prevM}）</th>` : '') + '</tr>'
+    + (visOff.length ? `<th colspan="${visOff.length}" class="grp-off off-start">オフライン（${Number(String(d.ym).slice(5, 7))}月） <a href="#" id="offAddM" class="offaddm" title="過去の月のオフライン実績を右に追加">＋月</a></th>` : '')
+    + visPast.map(g => g.cols.length ? `<th colspan="${g.cols.length}" class="grp-off grp-offp off-start">オフライン（${esc(g.pm.label)}）${g.pm.removable ? ` <a href="#" class="offx" data-ym="${esc(g.pm.ym)}" title="この月を外す">×</a>` : ''}</th>` : '').join('') + '</tr>'
     + '<tr class="h2">' + visOn.concat(visAllOff).map(c => th(c)).join('') + '</tr></thead>';
   // 複数の案件で1つのオフラインKPIを共有する場合（同じ法人の複数案件など）：持ち主の行のセルを下の行まで結合する
   const owners = {}; // 共有される案件名 → 持ち主の案件名
@@ -553,13 +597,10 @@ function renderDash() {
     const mv = ordering ? '<span class="grip" title="ドラッグで並び替え">⋮⋮</span>' : '';
     const st = r['状態区分'] && r['状態区分'] !== '配信中' ? ` <span class="badge b-mute">${esc(r['状態区分'])}</span>` : '';
     const list = (d.offline || {})[r['案件名']] || [];
-    const prev = (d.offlinePrev || {})[r['案件名']] || [];
-    const pOf = o => prev.find(p => p.ID === o.ID) || {};
     const line = f => list.map(o => `<div class="ol">${f(o)}</div>`).join('');
-    const lineP = f => list.map(o => `<div class="ol">${f(pOf(o))}</div>`).join('');
     // オフラインは全KPIに実績が入って達成しているときだけ緑。未達・未入力は白
     const allDone = ls => ls.length && ls.every(o => o['達成率'] !== '' && o['達成率'] !== undefined && Number(o['達成率']) >= 1) ? ' offdone' : '';
-    const od = allDone(list), odP = allDone(list.map(pOf));
+    const od = allDone(list);
     const sp = spanOf[r['案件名']] || {};
     const rsAttr = sp.rows ? ` rowspan="${sp.rows}"` : '';
     const rateHtml = o => o['達成率'] === '' || o['達成率'] === undefined ? '-' : `<span class="${o['達成率'] >= 1 ? 'ok' : 'ng'}">${pct(o['達成率'])}</span>`;
@@ -573,6 +614,15 @@ function renderDash() {
       if (!dd) return '-';
       const late = dd < today && (o['実績'] === '' || o['実績'] === undefined);
       return `<span class="${late ? 'ng' : ''}" title="${late ? '回収予定日を過ぎています' : ''}">${Number(dd.slice(5, 7))}/${Number(dd.slice(8, 10))}${late ? ' 未回収' : ''}</span>`;
+    };
+    // 過去月（前月・前々月・追加した月）のセル。KPIの並びは当月の定義に合わせる
+    const pastCell = c => {
+      const pl = (c.pm.data || {})[r['案件名']] || [];
+      const pOf = o => pl.find(p => p.ID === o.ID) || {};
+      const f = c.kind === 'a' ? (o => actualFmt(o) + memo(o)) : c.kind === 't' ? (o => offFmt(o['目標'], o['単位'])) : c.kind === 'r' ? rateHtml : dueFmt;
+      const inner = c.pm.data ? list.map(o => `<div class="ol">${f(pOf(o))}</div>`).join('')
+        : `<span class="meta">${c.pm.err ? '読込エラー' : '読込中…'}</span>`;
+      return `<td class="${c.kind === 'd' ? '' : 'num '}off offp${offStart(c)}${c.kind === 'd' || !c.pm.data ? '' : allDone(list.map(pOf))}" data-name="${name}"${rsAttr}>${inner}</td>`;
     };
     const cell = {
       rank: () => `<td class="stk1">${mv}<span class="rank-pill rank-${rankOf(r)}">${rankOf(r) === '未設定' ? '-' : rankOf(r)}</span></td>`,
@@ -611,15 +661,11 @@ function renderDash() {
       tcpa: () => `<td class="num">${yen(r['目標CPA'])}</td>`,
       ach: () => `<td class="num">${ach === '' ? '-' : `<span class="${ach >= 1 ? 'ok' : 'ng'}">${pct(ach)}</span>`}</td>`,
       yday: () => `<td class="num">${yen(r['前日消化(Fee込み)'])}</td>`,
-      offk: c => `<td class="off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => esc(o['KPI名']) + (o['実績の入れ方'] === 'セル参照' ? ' <span class="meta" title="スプレッドシートから自動取得">↻</span>' : '') + ((o['対象案件'] || []).length ? ' <span class="meta" title="' + esc([r['案件名']].concat(o['対象案件']).join('・')) + '">（' + (o['対象案件'].length + 1) + '案件共通）</span>' : ''))}</td>`,
+      offk: c => `<td class="off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => esc(o['KPI名']) + (o['実績の入れ方'] === 'セル参照' && o['計算'] === 'ROAS（収益÷費用）' ? ' <span class="meta" title="自動取得（収益' + (o['収益'] !== '' && o['収益'] !== undefined ? ' ¥' + Number(o['収益']).toLocaleString() : '') + (o['費用'] ? ' ÷ 費用 ¥' + Number(o['費用']).toLocaleString() : '') + '）">↻</span>' : o['実績の入れ方'] === 'セル参照' ? ' <span class="meta" title="スプレッドシートから自動取得">↻</span>' : '') + ((o['対象案件'] || []).length ? ' <span class="meta" title="' + esc([r['案件名']].concat(o['対象案件']).join('・')) + '">（' + (o['対象案件'].length + 1) + '案件共通）</span>' : ''))}</td>`,
       offf: c => `<td class="off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => o['確認頻度'] ? esc(o['確認頻度']) : '<span class="meta">-</span>')}</td>`,
       offa: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => actualFmt(o) + memo(o))}</td>`,
       offt: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(o => offFmt(o['目標'], o['単位']))}</td>`,
       offr: c => `<td class="num off${offStart(c)}${od}" data-name="${name}"${rsAttr}>${line(rateHtml)}</td>`,
-      offpa: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(o => actualFmt(o) + memo(o))}</td>`,
-      offpt: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(o => offFmt(o['目標'], o['単位']))}</td>`,
-      offpr: c => `<td class="num off offp${offStart(c)}${odP}" data-name="${name}"${rsAttr}>${lineP(rateHtml)}</td>`,
-      offpd: c => `<td class="off offp${offStart(c)}" data-name="${name}"${rsAttr}>${lineP(dueFmt)}</td>`,
     };
     const tds = vis.map(c => {
       if (!isOff(c)) return cell[c.id](c);
@@ -628,7 +674,7 @@ function renderDash() {
       if (sp.skip) return ''; // 上の行（共有KPIの持ち主）のセルに結合済み
       if (sp.with) return c === visAllOff[0] ? `<td class="off off-start" data-name="${esc(sp.with)}" colspan="${visAllOff.length}"><span class="meta">${esc(sp.with)} と共通</span></td>` : '';
       if (!list.length) return c === visAllOff[0] ? `<td class="off off-start" data-name="${name}" colspan="${visAllOff.length}"><span class="meta">＋ オフラインKPIを設定</span></td>` : '';
-      return cell[c.id](c);
+      return c.pm ? pastCell(c) : cell[c.id](c);
     }).join('');
     return `<tr class="click ${done ? 'achieved' : ''}" data-name="${name}" data-rank="${rankOf(r)}" draggable="${ordering}">${tds}</tr>`;
   };
@@ -648,6 +694,11 @@ function renderDash() {
     body = rows.map(rowHtml).join('');
   }
   $('tbl').innerHTML = head + '<tbody>' + (body || `<tr><td colspan="${NC}" class="empty">該当する案件がありません</td></tr>`) + '</tbody>';
+  if ($('offAddM')) $('offAddM').onclick = e => { e.preventDefault(); e.stopPropagation(); addOffMonth(); };
+  $('tbl').querySelectorAll('a.offx').forEach(a => a.onclick = e => {
+    e.preventDefault(); e.stopPropagation();
+    S.offExtra = S.offExtra.filter(y => y !== a.dataset.ym); saveOffExtra(); renderDash();
+  });
   $('tbl').querySelectorAll('th[data-k]').forEach(th => th.onclick = () => {
     S.sort = { key: th.dataset.k, dir: S.sort.key === th.dataset.k ? -S.sort.dir : -1 }; renderDash();
   });
@@ -1324,7 +1375,7 @@ function openOffline(name) {
   const sel = (k, arr, v) => `<select data-f="${k}">${arr.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select>`;
   const draw = () => {
     showModal(`<h2>オフラインKPI — ${esc(name)} <span class="meta">${esc(d.ym)}</span></h2>
-      <p class="meta">オフラインの成果は翌月に確定することが多いので、${prevLabel}の実績もここで入れられます（表では当月の右に並びます）。「CPA（費用÷件数）」は件数を入れると、この案件の費用(Fee込み・共有する案件があればその合計)から単価を計算します。セル参照は保存時と毎朝自動で取得します（参照先のシートは ad@exkey.jp に閲覧共有してください）。</p>
+      <p class="meta">オフラインの成果は翌月に確定することが多いので、${prevLabel}の実績もここで入れられます（表では当月の右に並びます）。「CPA（費用÷件数）」は件数を入れると、この案件の費用(Fee込み・共有する案件があればその合計)から単価を計算します。セル参照は保存時と毎朝自動で取得します（参照先のシートは ad@exkey.jp に閲覧共有してください）。計算を「ROAS（収益÷費用）」にしてセル参照で収益(円)を取ると、収益÷この案件の費用(Fee込み)×100で表示します（手入力はROAS(%)をそのまま入れます）。</p>
       <div class="offhead"><div>KPI名</div><div>単位</div><div>計算</div><div>目標</div><div>実績の入れ方</div><div>実績（手入力）</div><div></div></div>
       ${list.map((o, i) => `<div class="offrow" data-i="${i}">
         <input data-f="KPI名" value="${esc(o['KPI名'])}" placeholder="例：アポCPA">
@@ -1337,7 +1388,8 @@ function openOffline(name) {
           : `<input data-f="手入力値" type="number" step="any" value="${esc(o['手入力値'])}" placeholder="${o['計算'] === opt.calc[2] ? '件数' : '実績'}">`}
         <button class="btn small" data-del="${i}" title="削除">×</button>
         <div class="sub">
-          ${o['実績の入れ方'] === 'セル参照' ? `<input data-f="参照セル" value="${esc(o['参照セル'])}" placeholder="セル（例：シート1!B3）"><input data-f="参照シート" value="${esc(o['参照シート'])}" placeholder="スプレッドシートのURL">` : '<div></div><div></div>'}
+          ${o['実績の入れ方'] === 'セル参照' ? `<input data-f="参照セル" value="${esc(o['参照セル'])}" placeholder="セル（例：シート1!B3）"><input data-f="参照シート" value="${esc(o['参照シート'])}" placeholder="スプレッドシートのURL">`
+            : '<div></div><div></div>'}
           <input data-f="補足" value="${esc(o['補足'])}" placeholder="補足（任意）">
         </div>
         <div class="sub2">
