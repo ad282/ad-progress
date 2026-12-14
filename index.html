@@ -34,6 +34,7 @@
   .tile .k { color: var(--muted); font-size: 12px; }
   .tile .v { font-size: 22px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
   .tile.alert .v { color: var(--bad); }
+  .pctsub { font-size: .7em; font-weight: 500; color: var(--muted); margin-left: 2px; }
   .offaddm, .offx { font-weight: 600; text-decoration: none; margin-left: 4px; }
   .offx { color: var(--bad); }
   .filters { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
@@ -46,13 +47,14 @@
   tr.click { cursor: pointer; }
   tr.achieved td { background: #e7f6ec; }
   #tbl { min-width: 1700px; }
-  #tbl .stk1, #tbl .stk2 { position: sticky; z-index: 1; background: var(--panel); }
+  #tbl .stk1, #tbl .stk2, #tbl .stk3 { position: sticky; z-index: 1; background: var(--panel); }
   #tbl .stk1 { left: 0; width: 78px; min-width: 78px; }
-  #tbl .stk2 { left: 78px; box-shadow: 1px 0 0 var(--line); }
-  #tbl th.stk1, #tbl th.stk2 { z-index: 3; background: #fafbfc; }
-  #tbl tbody tr:hover td.stk1, #tbl tbody tr:hover td.stk2 { background: #f8faff; }
-  #tbl tr.achieved td.stk1, #tbl tr.achieved td.stk2 { background: #e7f6ec; }
-  #tbl tr.achieved:hover td.stk1, #tbl tr.achieved:hover td.stk2 { background: #d6efdf; }
+  #tbl .stk2 { left: 78px; }
+  #tbl .stk3 { left: var(--l3, 300px); box-shadow: 1px 0 0 var(--line); }
+  #tbl th.stk1, #tbl th.stk2, #tbl th.stk3 { z-index: 3; background: #fafbfc; }
+  #tbl tbody tr:hover td.stk1, #tbl tbody tr:hover td.stk2, #tbl tbody tr:hover td.stk3 { background: #f8faff; }
+  #tbl tr.achieved td.stk1, #tbl tr.achieved td.stk2, #tbl tr.achieved td.stk3 { background: #e7f6ec; }
+  #tbl tr.achieved:hover td.stk1, #tbl tr.achieved:hover td.stk2, #tbl tr.achieved:hover td.stk3 { background: #d6efdf; }
   .grp-stick { position: sticky; left: 10px; }
   .filters { position: relative; }
   .colmenu { position: absolute; z-index: 20; top: 40px; left: 0; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 6px 24px rgba(15,23,42,.12); padding: 10px 14px; display: grid; grid-template-columns: repeat(2, minmax(150px, auto)); gap: 4px 18px; }
@@ -66,7 +68,7 @@
   #tbl thead th { position: sticky; top: 0; z-index: 2; }
   #tbl thead tr.h1 th { height: 30px; text-align: center; font-weight: 700; }
   #tbl thead tr.h2 th { top: 30px; }
-  #tbl thead th.stk1, #tbl thead th.stk2 { z-index: 4; vertical-align: bottom; text-align: left; }
+  #tbl thead th.stk1, #tbl thead th.stk2, #tbl thead th.stk3 { z-index: 4; vertical-align: bottom; text-align: left; }
   #tbl th.grp-on { background: var(--brand-weak); color: var(--brand); }
   #tbl th.grp-off { background: #fff3dc; color: #8a5300; }
   #tbl th.offh { background: #fff8e8; }
@@ -134,7 +136,7 @@
   .rank-card.rank-A { border-left-color: #d92d20; } .rank-card.rank-B { border-left-color: #2457d6; } .rank-card.rank-C { border-left-color: #138a4c; }
   .rank-card.on { box-shadow: 0 0 0 2px var(--brand); }
   .rc-head { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-  .rc-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .rc-grid { display: grid; grid-template-columns: repeat(5, auto); gap: 6px 12px; }
   .rc-grid .k { color: var(--muted); font-size: 11px; } .rc-grid .v { font-weight: 700; font-variant-numeric: tabular-nums; }
   tr.grp-row td { background: #f3f5f8; font-size: 12px; color: var(--muted); border-top: 2px solid var(--line); }
   tr.grp-row b { color: var(--text); }
@@ -522,7 +524,7 @@ function renderDash() {
   const alertN = rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0);
   $('tiles').innerHTML = [
     ['費用合計(Fee込み)', yen(cost)], ['CV合計', num(cv, 1)], ['全体CPA', cv ? yen(cost / cv) : '-'],
-    ['CPA目標達成', `${achieved} / ${withTarget.length}`], ['予算超過見込み', overBudget + '件', overBudget],
+    ['CPA目標達成', `${achieved} / ${withTarget.length}`], ['オフライン達成（' + Number(String(d.ym).slice(5, 7)) + '月）', offRatio(st)], ['予算超過見込み', overBudget + '件', overBudget],
     ['要確認アラート', alertN + '件', alertN],
   ].map(([k, v, a]) => `<div class="tile ${a ? 'alert' : ''}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 
@@ -531,7 +533,7 @@ function renderDash() {
   const cols = [
     { id: 'rank', key: 'ランク', label: 'ランク', grp: 'fix', cls: 'stk1' },
     { id: 'name', key: '案件名', label: '案件名', grp: 'fix', cls: 'stk2' },
-    { id: 'owner', key: '担当', label: '担当', grp: 'on' },
+    { id: 'owner', key: '担当', label: '担当', grp: 'fix', cls: 'stk3' },
     { id: 'media', key: '媒体', label: '媒体', grp: 'on' },
     { id: 'cost', key: '費用(Fee込み)', label: R ? '費用（期間）' : '費用', num: 1, grp: 'on' },
     { id: 'fc', key: '着地予想(Fee込み)', label: '着地予想 / 予算' + (R ? '（月）' : ''), num: 1, grp: 'on' },
@@ -557,7 +559,7 @@ function renderDash() {
   });
   S.colDefs = cols;
   const vis = cols.filter(c => c.grp === 'fix' || !S.hidden[c.id]);
-  const visOn = vis.filter(c => c.grp === 'on'), visOff = vis.filter(c => c.grp === 'off');
+  const visFix = vis.filter(c => c.grp === 'fix'), visOn = vis.filter(c => c.grp === 'on'), visOff = vis.filter(c => c.grp === 'off');
   const visPast = pastMonths.map(pm => ({ pm, cols: vis.filter(c => c.grp === pm.key) }));
   const visAllOff = visOff.concat(...visPast.map(g => g.cols));
   const NC = vis.length;
@@ -565,7 +567,7 @@ function renderDash() {
   const isOff = c => String(c.grp).slice(0, 3) === 'off';
   const th = (c, extra) => `<th class="${c.num ? 'num' : ''} ${c.cls || ''}${isOff(c) ? ' offh' + offStart(c) : ''}" ${c.key ? `data-k="${c.key}"` : ''} ${extra || ''}>${c.label}${c.key && S.sort.key === c.key ? (dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
   // 1段目：オンライン／オフラインの区分（ランク・案件名は2段ぶち抜き）。2段目：各項目
-  const head = '<thead><tr class="h1">' + th(cols[0], 'rowspan="2"') + th(cols[1], 'rowspan="2"')
+  const head = '<thead><tr class="h1">' + visFix.map(c => th(c, 'rowspan="2"')).join('')
     + (visOn.length ? `<th colspan="${visOn.length}" class="grp-on">オンライン（媒体）${R ? ' <span class="meta">' + esc(S.range.label) + '</span>' : ''}</th>` : '')
     + (visOff.length ? `<th colspan="${visOff.length}" class="grp-off off-start">オフライン（${Number(String(d.ym).slice(5, 7))}月） <a href="#" id="offAddM" class="offaddm" title="過去の月のオフライン実績を右に追加">＋月</a></th>` : '')
     + visPast.map(g => g.cols.length ? `<th colspan="${g.cols.length}" class="grp-off grp-offp off-start">オフライン（${esc(g.pm.label)}）${g.pm.removable ? ` <a href="#" class="offx" data-ym="${esc(g.pm.ym)}" title="この月を外す">×</a>` : ''}</th>` : '').join('') + '</tr>'
@@ -627,7 +629,7 @@ function renderDash() {
     const cell = {
       rank: () => `<td class="stk1">${mv}<span class="rank-pill rank-${rankOf(r)}">${rankOf(r) === '未設定' ? '-' : rankOf(r)}</span></td>`,
       name: () => `<td class="stk2">${name}${r['稼働日'] ? ` <span class="meta" title="稼働日の設定（案件の編集で変更）。残り日数は稼働日だけで数えます">${esc(r['稼働日'])}</span>` : ''}${st}</td>`,
-      owner: () => `<td>${esc(r['担当'])}</td>`,
+      owner: () => `<td class="stk3">${esc(r['担当'])}</td>`,
       // 媒体名をクリックするとその案件の管理画面を開く（同じ媒体に複数アカウント・キャンペーンがあれば選ぶメニュー）
       media: () => `<td>${String(r['媒体'] || '').split('/').filter(Boolean).map(md => {
         const ls = (r['管理画面'] || []).filter(l => l['媒体'] === md);
@@ -687,13 +689,16 @@ function renderDash() {
       const x = stats(rs);
       return `<tr class="grp-row rank-${g}"><td colspan="${NC}"><span class="grp-stick"><span class="rank-pill rank-${g}">${g === '未設定' ? 'ランク未設定' : g + 'ランク'}</span>
         ${rs.length}件 ／ 費用 <b>${yen(x.cost)}</b> ／ CV <b>${num(x.cv, 1)}</b> ／ CPA <b>${x.cv ? yen(x.cost / x.cv) : '-'}</b>
-        ／ 目標達成 <b>${x.achieved} / ${x.targets}</b>${x.over ? ` ／ <span class="ng">予算超過見込み ${x.over}件</span>` : ''}</span></td></tr>` + (planSpans(rs), rs.map(rowHtml).join(''));
+        ／ CPA目標達成 <b>${x.achieved} / ${x.targets}</b> ／ オフライン達成 <b>${offRatio(x)}</b>${x.over ? ` ／ <span class="ng">予算超過見込み ${x.over}件</span>` : ''}</span></td></tr>` + (planSpans(rs), rs.map(rowHtml).join(''));
     }).join('');
   } else {
     planSpans(rows);
     body = rows.map(rowHtml).join('');
   }
   $('tbl').innerHTML = head + '<tbody>' + (body || `<tr><td colspan="${NC}" class="empty">該当する案件がありません</td></tr>`) + '</tbody>';
+  // 担当（3列目）は「ランク＋案件名」の幅だけ右に固定する（案件名の幅は中身で変わるため描画後に測る）
+  const h1 = $('tbl').querySelector('th.stk1'), h2 = $('tbl').querySelector('th.stk2');
+  if (h1 && h2) $('tbl').style.setProperty('--l3', (h1.offsetWidth + h2.offsetWidth) + 'px');
   if ($('offAddM')) $('offAddM').onclick = e => { e.preventDefault(); e.stopPropagation(); addOffMonth(); };
   $('tbl').querySelectorAll('a.offx').forEach(a => a.onclick = e => {
     e.preventDefault(); e.stopPropagation();
@@ -777,9 +782,22 @@ function stats(rows) {
   return {
     cost, cv, targets: rows.length, achieved: rows.filter(r => r['目標CPA'] !== '' && r['CV'] > 0 && r['達成率'] >= 1).length,
     over: rows.filter(r => r['月予算(Fee込み)'] && r['着地予想(Fee込み)'] > r['月予算(Fee込み)']).length,
+    ...offStats(rows),
     alerts: rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0),
   };
 }
+
+/**
+ * オフライン達成：当月のオフラインKPIを持つ案件のうち、全KPIの達成率が100%以上の案件数。
+ * 母数はKPIを持つ案件（追わない案件・他の案件と共通の案件は数えない。共通KPIは持ち主の案件で1件）
+ */
+function offStats(rows) {
+  const off = (S.dash && S.dash.offline) || {};
+  const own = rows.filter(r => !r['オフライン対象外'] && (off[r['案件名']] || []).length);
+  const ok = own.filter(r => off[r['案件名']].every(o => o['達成率'] !== '' && o['達成率'] !== undefined && Number(o['達成率']) >= 1));
+  return { offTargets: own.length, offAchieved: ok.length };
+}
+function offRatio(x) { return x.offTargets ? `${x.offAchieved} / ${x.offTargets}<span class="pctsub">（${Math.round(x.offAchieved / x.offTargets * 100)}%）</span>` : '-'; }
 
 /** ランク切替ボタンとランク別カード */
 function renderRankFilters(base) {
@@ -792,7 +810,8 @@ function renderRankFilters(base) {
     return `<div class="rank-card rank-${g} ${S.rank === g ? 'on' : ''}" data-rank="${g}">
       <div class="rc-head"><span class="rank-pill rank-${g}">${g === '未設定' ? '未設定' : g + 'ランク'}</span><span class="meta">${rs.length}件</span>${x.alerts ? `<span class="badge b-bad">要確認 ${x.alerts}</span>` : ''}</div>
       <div class="rc-grid"><div><div class="k">費用</div><div class="v">${yen(x.cost)}</div></div><div><div class="k">CV</div><div class="v">${num(x.cv, 1)}</div></div>
-      <div><div class="k">CPA</div><div class="v">${x.cv ? yen(x.cost / x.cv) : '-'}</div></div><div><div class="k">目標達成</div><div class="v ${x.targets && x.achieved === x.targets ? 'ok' : ''}">${x.achieved} / ${x.targets}</div></div></div>
+      <div><div class="k">CPA</div><div class="v">${x.cv ? yen(x.cost / x.cv) : '-'}</div></div><div><div class="k">CPA目標達成</div><div class="v ${x.targets && x.achieved === x.targets ? 'ok' : ''}">${x.achieved} / ${x.targets}</div></div>
+      <div><div class="k">オフライン達成</div><div class="v ${x.offTargets && x.offAchieved === x.offTargets ? 'ok' : ''}">${offRatio(x)}</div></div></div>
     </div>`;
   }).join('');
   $('rankCards').querySelectorAll('.rank-card').forEach(c => c.onclick = () => { S.rank = S.rank === c.dataset.rank ? '' : c.dataset.rank; renderDash(); });
