@@ -524,7 +524,7 @@ function renderDash() {
   const alertN = rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0);
   $('tiles').innerHTML = [
     ['費用合計(Fee込み)', yen(cost)], ['CV合計', num(cv, 1)], ['全体CPA', cv ? yen(cost / cv) : '-'],
-    ['CPA目標達成', `${achieved} / ${withTarget.length}`], ['オフライン達成（' + Number(String(d.ym).slice(5, 7)) + '月）', offRatio(st)], ['予算超過見込み', overBudget + '件', overBudget],
+    ['CPA目標達成', `${achieved} / ${withTarget.length}`], ['オフライン達成（' + Number(String(d.prevYm || '').slice(5, 7)) + '月）', offRatio(st)], ['予算超過見込み', overBudget + '件', overBudget],
     ['要確認アラート', alertN + '件', alertN],
   ].map(([k, v, a]) => `<div class="tile ${a ? 'alert' : ''}"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
 
@@ -689,7 +689,7 @@ function renderDash() {
       const x = stats(rs);
       return `<tr class="grp-row rank-${g}"><td colspan="${NC}"><span class="grp-stick"><span class="rank-pill rank-${g}">${g === '未設定' ? 'ランク未設定' : g + 'ランク'}</span>
         ${rs.length}件 ／ 費用 <b>${yen(x.cost)}</b> ／ CV <b>${num(x.cv, 1)}</b> ／ CPA <b>${x.cv ? yen(x.cost / x.cv) : '-'}</b>
-        ／ CPA目標達成 <b>${x.achieved} / ${x.targets}</b> ／ オフライン達成 <b>${offRatio(x)}</b>${x.over ? ` ／ <span class="ng">予算超過見込み ${x.over}件</span>` : ''}</span></td></tr>` + (planSpans(rs), rs.map(rowHtml).join(''));
+        ／ CPA目標達成 <b>${x.achieved} / ${x.targets}</b> ／ オフライン達成（${Number(String(S.dash.prevYm || '').slice(5, 7))}月） <b>${offRatio(x)}</b>${x.over ? ` ／ <span class="ng">予算超過見込み ${x.over}件</span>` : ''}</span></td></tr>` + (planSpans(rs), rs.map(rowHtml).join(''));
     }).join('');
   } else {
     planSpans(rows);
@@ -788,11 +788,11 @@ function stats(rows) {
 }
 
 /**
- * オフライン達成：当月のオフラインKPIを持つ案件のうち、全KPIの達成率が100%以上の案件数。
+ * オフライン達成：前月のオフラインKPIを持つ案件のうち、全KPIの達成率が100%以上の案件数（オフラインは翌月確定が多いため前月で判定）。
  * 母数はKPIを持つ案件（追わない案件・他の案件と共通の案件は数えない。共通KPIは持ち主の案件で1件）
  */
 function offStats(rows) {
-  const off = (S.dash && S.dash.offline) || {};
+  const off = (S.dash && S.dash.offlinePrev) || {};
   const own = rows.filter(r => !r['オフライン対象外'] && (off[r['案件名']] || []).length);
   const ok = own.filter(r => off[r['案件名']].every(o => o['達成率'] !== '' && o['達成率'] !== undefined && Number(o['達成率']) >= 1));
   return { offTargets: own.length, offAchieved: ok.length };
@@ -811,7 +811,7 @@ function renderRankFilters(base) {
       <div class="rc-head"><span class="rank-pill rank-${g}">${g === '未設定' ? '未設定' : g + 'ランク'}</span><span class="meta">${rs.length}件</span>${x.alerts ? `<span class="badge b-bad">要確認 ${x.alerts}</span>` : ''}</div>
       <div class="rc-grid"><div><div class="k">費用</div><div class="v">${yen(x.cost)}</div></div><div><div class="k">CV</div><div class="v">${num(x.cv, 1)}</div></div>
       <div><div class="k">CPA</div><div class="v">${x.cv ? yen(x.cost / x.cv) : '-'}</div></div><div><div class="k">CPA目標達成</div><div class="v ${x.targets && x.achieved === x.targets ? 'ok' : ''}">${x.achieved} / ${x.targets}</div></div>
-      <div><div class="k">オフライン達成</div><div class="v ${x.offTargets && x.offAchieved === x.offTargets ? 'ok' : ''}">${offRatio(x)}</div></div></div>
+      <div><div class="k">オフライン達成（${Number(String((S.dash && S.dash.prevYm) || '').slice(5, 7))}月）</div><div class="v ${x.offTargets && x.offAchieved === x.offTargets ? 'ok' : ''}">${offRatio(x)}</div></div></div>
     </div>`;
   }).join('');
   $('rankCards').querySelectorAll('.rank-card').forEach(c => c.onclick = () => { S.rank = S.rank === c.dataset.rank ? '' : c.dataset.rank; renderDash(); });
