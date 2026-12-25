@@ -363,11 +363,25 @@ document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
 });
 
 // ---------- 進捗 ----------
+/** オフライン達成の母数用：前月に費用が発生した案件名（停止中・出稿前を除くため）。null=取得中、false=取得失敗、'all'=前月の集計がないので絞らない */
+async function loadPrevActive() {
+  const d = S.dash;
+  S.prevActive = null;
+  let v;
+  try {
+    const rows = (await api('api_dashboard', d.prevYm)).rows.filter(r => !r['未集計']);
+    v = rows.length ? new Set(rows.filter(r => Number(r['費用(Fee込み)']) > 0).map(r => r['案件名'])) : 'all';
+  } catch (e) { v = false; }
+  if (S.dash !== d) return; // 読み込み中に別の月へ切り替えた
+  S.prevActive = v;
+  renderDash();
+}
 async function loadDash(ym) {
   try {
     S.dash = await api('api_dashboard', ym || '');
     S.offExtraData = {}; // 最新の数字で読み直す
     loadOffExtras();
+    loadPrevActive();
     if (!S.hidden) S.hidden = defaultHidden(isAdminView());
     const d = S.dash;
     const nowYm = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Tokyo' }).slice(0, 7);
@@ -789,15 +803,16 @@ function stats(rows) {
 
 /**
  * オフライン達成：前月のオフラインKPIを持つ案件のうち、全KPIの達成率が100%以上の案件数（オフラインは翌月確定が多いため前月で判定）。
- * 母数はKPIを持つ案件（追わない案件・他の案件と共通の案件は数えない。共通KPIは持ち主の案件で1件）
+ * 母数は前月に費用が発生した、KPIを持つ案件（停止中・出稿前・対象外・他の案件と共通の案件は数えない。共通KPIは持ち主の案件で1件）
  */
 function offStats(rows) {
-  const off = (S.dash && S.dash.offlinePrev) || {};
-  const own = rows.filter(r => !r['オフライン対象外'] && (off[r['案件名']] || []).length);
+  const off = (S.dash && S.dash.offlinePrev) || {}, act = S.prevActive;
+  if (!act) return { offTargets: 0, offAchieved: 0, offState: act === false ? '取得できません' : '集計中…' };
+  const own = rows.filter(r => !r['オフライン対象外'] && (act === 'all' || act.has(r['案件名'])) && (off[r['案件名']] || []).length);
   const ok = own.filter(r => off[r['案件名']].every(o => o['達成率'] !== '' && o['達成率'] !== undefined && Number(o['達成率']) >= 1));
   return { offTargets: own.length, offAchieved: ok.length };
 }
-function offRatio(x) { return x.offTargets ? `${x.offAchieved} / ${x.offTargets}<span class="pctsub">（${Math.round(x.offAchieved / x.offTargets * 100)}%）</span>` : '-'; }
+function offRatio(x) { return x.offState ? `<span class="pctsub">${x.offState}</span>` : x.offTargets ? `${x.offAchieved} / ${x.offTargets}<span class="pctsub">（${Math.round(x.offAchieved / x.offTargets * 100)}%）</span>` : '-'; }
 
 /** ランク切替ボタンとランク別カード */
 function renderRankFilters(base) {
