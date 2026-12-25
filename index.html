@@ -792,9 +792,10 @@ $('resetOrder').onclick = () => { S.sort = { key: '並び順', dir: 1 }; renderD
 function stats(rows) {
   const cost = rows.reduce((a, r) => a + (Number(r['費用(Fee込み)']) || 0), 0);
   const cv = rows.reduce((a, r) => a + (Number(r['CV']) || 0), 0);
-  // 母数は表示中の行数（1法人で複数行に分かれていればそれぞれ1件）。目標CPA未設定・CV0は未達扱い
+  // 母数は表示中の期間に費用が発生した行数（停止中・出稿前は数えない。1法人で複数行に分かれていればそれぞれ1件）。目標CPA未設定・CV0は未達扱い
+  const live = rows.filter(r => Number(r['費用(Fee込み)']) > 0);
   return {
-    cost, cv, targets: rows.length, achieved: rows.filter(r => r['目標CPA'] !== '' && r['CV'] > 0 && r['達成率'] >= 1).length,
+    cost, cv, targets: live.length, achieved: live.filter(r => r['目標CPA'] !== '' && r['CV'] > 0 && r['達成率'] >= 1).length,
     over: rows.filter(r => r['月予算(Fee込み)'] && r['着地予想(Fee込み)'] > r['月予算(Fee込み)']).length,
     ...offStats(rows),
     alerts: rows.reduce((n, r) => n + caseAlerts(r['案件名']).length, 0),
